@@ -200,18 +200,33 @@ function normalizeAllowedDomains(list) {
 
 let runtimeCredOverride = null;
 
+function normalizePemPrivateKey(raw = '') {
+  let s = String(raw || '').trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1);
+  }
+  s = s.replace(/\\n/g, '\n').replace(/\r/g, '').trim();
+  if (!s) return '';
+  const match = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/.exec(s);
+  if (!match) return s;
+  const label = match[1].trim();
+  const body = match[2].replace(/\s+/g, '');
+  const wrapped = (body.match(/.{1,64}/g) || [body]).join('\n');
+  return `-----BEGIN ${label}-----\n${wrapped}\n-----END ${label}-----\n`;
+}
+
 function readEnvSheetCredentials() {
   const out = {};
   if (process.env.GSHEET_SERVICE_ACCOUNT_JSON) {
     try {
       const sa = JSON.parse(process.env.GSHEET_SERVICE_ACCOUNT_JSON);
       if (sa.client_email) out.clientEmail = sa.client_email;
-      if (sa.private_key) out.privateKey = sa.private_key;
+      if (sa.private_key) out.privateKey = normalizePemPrivateKey(sa.private_key);
       if (sa.project_id) out.projectId = sa.project_id;
     } catch (_) {}
   }
   if (process.env.GSHEET_CLIENT_EMAIL) out.clientEmail = process.env.GSHEET_CLIENT_EMAIL.trim();
-  if (process.env.GSHEET_PRIVATE_KEY) out.privateKey = process.env.GSHEET_PRIVATE_KEY.replace(/\\n/g, '\n');
+  if (process.env.GSHEET_PRIVATE_KEY) out.privateKey = normalizePemPrivateKey(process.env.GSHEET_PRIVATE_KEY);
   if (process.env.GSHEET_PROJECT_ID) out.projectId = process.env.GSHEET_PROJECT_ID.trim();
   if (process.env.GSHEET_URL) {
     out.sheetUrl = process.env.GSHEET_URL.trim();
@@ -253,6 +268,7 @@ function readCredentials() {
     ...readEnvSheetCredentials(),
     ...(runtimeCredOverride || {})
   };
+  merged.privateKey = normalizePemPrivateKey(merged.privateKey);
   merged.allowedDomains = normalizeAllowedDomains(merged.allowedDomains);
   return merged;
 }
