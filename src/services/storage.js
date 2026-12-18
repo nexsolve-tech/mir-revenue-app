@@ -390,10 +390,12 @@ export const storageService = {
       const prev = this.getSheetConfig();
       const next = {
         ...prev,
+        syncMode: serverCfg.isConfigured ? 'service_account' : prev.syncMode,
         serviceAccountConnected: Boolean(serverCfg.isConfigured),
         serviceAccountEmail: serverCfg.clientEmail || prev.serviceAccountEmail || '',
         spreadsheetId: serverCfg.spreadsheetId || prev.spreadsheetId || '',
         sheetUrl: serverCfg.sheetUrl || prev.sheetUrl || '',
+        lastSyncError: serverCfg.isConfigured ? '' : prev.lastSyncError,
         allowedDomains: normalizeAllowedDomains(
           serverCfg.allowedDomains?.length ? serverCfg.allowedDomains : prev.allowedDomains
         ),
