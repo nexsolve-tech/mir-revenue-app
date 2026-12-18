@@ -149,6 +149,16 @@ const tokenCache = {
 };
 
 function readJsonBody(req) {
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      return Promise.resolve(req.body ? JSON.parse(req.body) : {});
+    }
+    if (Buffer.isBuffer(req.body)) {
+      const s = req.body.toString('utf8');
+      return Promise.resolve(s ? JSON.parse(s) : {});
+    }
+    return Promise.resolve(req.body || {});
+  }
   return new Promise((resolve, reject) => {
     let raw = '';
     req.on('data', chunk => {
