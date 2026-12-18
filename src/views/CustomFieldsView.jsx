@@ -15,7 +15,7 @@ import {
   Upload
 } from 'lucide-react';
 import { getEffectivePermissions } from '../utils/permissions';
-import { normalizeAllowedDomains } from '../services/googleSheetsApi';
+import { normalizeAllowedDomains, normalizeAppsScriptWebAppUrl } from '../services/googleSheetsApi';
 import SearchableSelect from '../components/SearchableSelect';
 
 export default function CustomFieldsView({
@@ -94,10 +94,12 @@ export default function CustomFieldsView({
   const handleSaveSheet = async (e) => {
     e.preventDefault();
     if (syncMode === 'apps_script') {
+      const cleanedWebAppUrl = normalizeAppsScriptWebAppUrl(webAppUrl);
+      if (cleanedWebAppUrl !== webAppUrl) setWebAppUrl(cleanedWebAppUrl);
       onSaveSheetConfig({
         ...sheetConfig,
         syncMode: 'apps_script',
-        webAppUrl: webAppUrl.trim(),
+        webAppUrl: cleanedWebAppUrl,
         sheetUrl: sheetUrl.trim(),
         allowedDomains: parsedDomains,
         enforceDomainWhitelist: enforceWhitelist,
@@ -170,7 +172,7 @@ export default function CustomFieldsView({
   };
 
   const copyTeamShareLink = async () => {
-    const urlToShare = webAppUrl.trim() || sheetConfig?.webAppUrl?.trim();
+    const urlToShare = normalizeAppsScriptWebAppUrl(webAppUrl) || normalizeAppsScriptWebAppUrl(sheetConfig?.webAppUrl);
     if (!urlToShare || typeof window === 'undefined') return;
     const shareUrl = `${window.location.origin}${window.location.pathname}?sheetApi=${encodeURIComponent(urlToShare)}`;
     try {

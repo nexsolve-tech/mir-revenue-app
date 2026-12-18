@@ -44,6 +44,17 @@ export function isEmailAllowedByCompanyDomains(email = '', allowedDomains = []) 
   return normalized.includes(domain);
 }
 
+export function normalizeAppsScriptWebAppUrl(rawUrl = '') {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  // Google Workspace generates /a/macros/<domain>/s/... which bounces via Workspace SSO and fails browser CORS.
+  // Normalizing to /macros/s/... hits the public endpoint directly when "Who has access" is set to "Anyone".
+  return s.replace(
+    /^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/s\//i,
+    'https://script.google.com/macros/s/'
+  );
+}
+
 async function parseJsonResponse(res, fallbackMsg) {
   const text = await res.text();
   let data = {};
@@ -97,28 +108,51 @@ export const googleSheetsApi = {
 
   // ---------------- Legacy Apps Script Web App API ----------------
   async ping(webAppUrl) {
-    if (!webAppUrl) throw new Error('Missing Google Apps Script Web App URL');
-    const url = `${webAppUrl.trim()}?action=ping`;
-    const res = await fetch(url, { method: 'GET' });
-    return parseJsonResponse(res, 'Google Sheet ping failed');
+    return appsScriptFetch(webAppUrl, { method: 'GET', query: 'action=ping' }, 'Google Sheet ping failed');
   },
 
   async getAllData(webAppUrl) {
-    if (!webAppUrl) throw new Error('Missing Google Apps Script Web App URL');
-    const url = `${webAppUrl.trim()}?action=getAllData`;
-    const res = await fetch(url, { method: 'GET' });
-    return parseJsonResponse(res, 'Failed to pull data from Google Sheet');
+    return appsScriptFetch(webAppUrl, { method: 'GET', query: 'action=getAllData' }, 'Failed to pull data from Google Sheet');
   },
 
   async postAction(webAppUrl, payload) {
     if (!webAppUrl) return { ok: false, skipped: true };
-    const res = await fetch(webAppUrl.trim(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8'
+    return appsScriptFetch(
+      webAppUrl,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(payload)
       },
-      body: JSON.stringify(payload)
-    });
-    return parseJsonResponse(res, 'Google Sheet sync failed');
+      'Google Sheet sync failed'
+    );
   }
 };
+
+async function appsScriptFetch(rawUrl, options, actionLabel) {
+  const cleanUrl = normalizeAppsScriptWebAppUrl(rawUrl);
+  if (!cleanUrl) throw new Error('Missing Google Apps Script Web App URL');
+  if (/\/dev(?:[?#]|$)/i.test(cleanUrl)) {
+    throw new Error(
+      'You pasted a "/dev" test deployment URL. Open Apps Script → Deploy → Manage deployments and copy the Web app URL ending in "/exec".'
+    );
+  }
+  const finalUrl = options.query ? `${cleanUrl}${cleanUrl.includes('?') ? '&' : '?'}${options.query}` : cleanUrl;
+  try {
+    const res = await fetch(finalUrl, {
+      method: options.method || 'GET',
+      headers: options.headers,
+      body: options.body
+    });
+    return parseJsonResponse(res, actionLabel);
+  } catch (err) {
+    if (err instanceof TypeError || /failed to fetch/i.test(String(err?.message || ''))) {
+      throw new Error(
+        'Blocked by Google CORS / Workspace redirect (Failed to fetch). In Apps Script → Deploy → Manage deployments: set "Execute as = Me" and "Who has access = Anyone" (not "Anyone within mir-mosaic.com"), and copy the /exec URL. Note: if your mir-mosaic.com Workspace Admin blocks "Anyone" external Web Apps, Google prevents browser-direct Apps Script access.'
+      );
+    }
+    throw err;
+  }
+}

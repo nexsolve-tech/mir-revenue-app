@@ -22,13 +22,13 @@ import {
   derivePhysicalStatusFromQuantities,
   assessClaimEligibility
 } from '../utils/returnsCalc';
-import { googleSheetsApi, normalizeAllowedDomains } from './googleSheetsApi';
+import { googleSheetsApi, normalizeAllowedDomains, normalizeAppsScriptWebAppUrl } from './googleSheetsApi';
 import { evaluateLineVariation } from '../utils/skuComparison';
 import * as XLSX from 'xlsx';
 
 const ENV_WEB_APP_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_GSHEET_WEB_APP_URL
-    ? String(import.meta.env.VITE_GSHEET_WEB_APP_URL).trim()
+    ? normalizeAppsScriptWebAppUrl(import.meta.env.VITE_GSHEET_WEB_APP_URL)
     : '';
 
 const DEFAULT_SHEET_CONFIG = {
@@ -343,9 +343,13 @@ export const storageService = {
 
   saveSheetConfig(cfg) {
     const prev = this.getSheetConfig();
+    const nextWebApp = cfg.webAppUrl !== undefined
+      ? normalizeAppsScriptWebAppUrl(cfg.webAppUrl)
+      : normalizeAppsScriptWebAppUrl(prev.webAppUrl);
     const next = {
       ...prev,
       ...cfg,
+      webAppUrl: nextWebApp,
       spreadsheetId: extractSpreadsheetIdFromUrl(cfg.sheetUrl !== undefined ? cfg.sheetUrl : cfg.spreadsheetId ?? prev.spreadsheetId),
       allowedDomains: normalizeAllowedDomains(cfg.allowedDomains ?? prev.allowedDomains)
     };
@@ -359,7 +363,7 @@ export const storageService = {
     try {
       if (typeof window !== 'undefined' && window.location?.search) {
         const params = new URLSearchParams(window.location.search);
-        const paramUrl = (params.get('sheetApi') || params.get('webAppUrl') || '').trim();
+        const paramUrl = normalizeAppsScriptWebAppUrl(params.get('sheetApi') || params.get('webAppUrl') || '');
         if (paramUrl && paramUrl.startsWith('https://script.google.com/')) {
           const prev = this.getSheetConfig();
           const next = {
