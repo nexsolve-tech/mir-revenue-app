@@ -65,24 +65,39 @@ export async function syncTrackingPackages(packages = [], trackingApiConfig = {}
     };
   }
 
-  const res = await fetch('/api/track', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      packages: packages.map(p => ({
-        trackingId: p.trackingId,
-        carrier: p.carrier
-      }))
-    })
-  });
+  // Deduplicate by trackingId and process in small chunks (15 per request) so Vercel serverless functions never hit 504 timeouts
+  const seen = new Set();
+  const uniquePackages = [];
+  for (const p of packages) {
+    const tn = String(p?.trackingId || '').trim();
+    if (!tn) continue;
+    const key = tn.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniquePackages.push({ trackingId: tn, carrier: p.carrier });
+  }
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || `Tracking API failed (${res.status})`);
+  const CHUNK_SIZE = 15;
+  const allResults = [];
+  for (let i = 0; i < uniquePackages.length; i += CHUNK_SIZE) {
+    const chunk = uniquePackages.slice(i, i + CHUNK_SIZE);
+    const res = await fetch('/api/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packages: chunk })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `Tracking API failed (${res.status})`);
+    }
+    if (Array.isArray(data.results)) {
+      allResults.push(...data.results);
+    }
   }
 
   return {
     mode: 'live_api',
-    results: Array.isArray(data.results) ? data.results : []
+    results: allResults
   };
 }

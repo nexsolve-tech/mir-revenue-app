@@ -84,7 +84,8 @@ async function getUpsAccessToken(creds) {
       'Content-Type': 'application/x-www-form-urlencoded',
       Authorization: `Basic ${basicAuth}`
     },
-    body: 'grant_type=client_credentials'
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(10000)
   });
 
   const data = await res.json().catch(() => ({}));
@@ -111,7 +112,8 @@ async function trackUpsSingle(trackingId, creds) {
       Authorization: `Bearer ${token}`,
       transId,
       transactionSrc: 'mir-revenue-app'
-    }
+    },
+    signal: AbortSignal.timeout(10000)
   });
 
   const data = await res.json().catch(() => ({}));
@@ -182,7 +184,8 @@ async function getFedexAccessToken(creds) {
   const res = await fetch(`${base}/oauth/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString()
+    body: body.toString(),
+    signal: AbortSignal.timeout(10000)
   });
 
   const data = await res.json().catch(() => ({}));
@@ -216,7 +219,8 @@ async function trackFedexBatch(trackingIds, creds) {
       body: JSON.stringify({
         includeDetailedScans: true,
         trackingInfo: chunk.map(tn => ({ trackingNumberInfo: { trackingNumber: tn } }))
-      })
+      }),
+      signal: AbortSignal.timeout(12000)
     });
 
     const data = await res.json().catch(() => ({}));
@@ -269,6 +273,22 @@ async function trackFedexBatch(trackingIds, creds) {
       });
     });
   }
+  return results;
+}
+
+async function mapWithConcurrency(items, concurrency, fn) {
+  if (!items.length) return [];
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIdx < items.length) {
+        const idx = nextIdx++;
+        results[idx] = await fn(items[idx], idx);
+      }
+    })
+  );
   return results;
 }
 
@@ -354,17 +374,22 @@ function registerCarrierRoutes(middlewares) {
           const packages = Array.isArray(body.packages) ? body.packages : [];
           const creds = readCredentials();
 
-          const upsList = [];
-          const fedexList = [];
+          const upsSet = new Map();
+          const fedexSet = new Map();
           const results = [];
+          const skippedSeen = new Set();
 
           packages.forEach(p => {
             const tn = String(p.trackingId || '').trim();
             if (!tn) return;
+            const key = tn.toLowerCase();
             const kind = detectCarrierType(p.carrier, tn);
-            if (kind === 'ups') upsList.push(tn);
-            else if (kind === 'fedex') fedexList.push(tn);
-            else {
+            if (kind === 'ups') {
+              if (!upsSet.has(key)) upsSet.set(key, tn);
+            } else if (kind === 'fedex') {
+              if (!fedexSet.has(key)) fedexSet.set(key, tn);
+            } else if (!skippedSeen.has(key)) {
+              skippedSeen.add(key);
               results.push({
                 trackingId: tn,
                 skipped: true,
@@ -374,23 +399,36 @@ function registerCarrierRoutes(middlewares) {
             }
           });
 
-          for (const tn of upsList) {
-            try {
-              const r = await trackUpsSingle(tn, creds);
-              results.push(r);
-            } catch (err) {
-              results.push({ trackingId: tn, error: err.message });
-            }
-          }
+          const upsList = Array.from(upsSet.values());
+          const fedexList = Array.from(fedexSet.values());
 
-          if (fedexList.length > 0) {
+          const upsPromise = (async () => {
+            if (upsList.length === 0) return [];
             try {
-              const fRes = await trackFedexBatch(fedexList, creds);
-              results.push(...fRes);
-            } catch (err) {
-              fedexList.forEach(tn => results.push({ trackingId: tn, error: err.message }));
+              await getUpsAccessToken(creds);
+            } catch (authErr) {
+              return upsList.map(tn => ({ trackingId: tn, error: authErr.message }));
             }
-          }
+            return mapWithConcurrency(upsList, 8, async (tn) => {
+              try {
+                return await trackUpsSingle(tn, creds);
+              } catch (err) {
+                return { trackingId: tn, error: err.message };
+              }
+            });
+          })();
+
+          const fedexPromise = (async () => {
+            if (fedexList.length === 0) return [];
+            try {
+              return await trackFedexBatch(fedexList, creds);
+            } catch (err) {
+              return fedexList.map(tn => ({ trackingId: tn, error: err.message }));
+            }
+          })();
+
+          const [upsResults, fedexResults] = await Promise.all([upsPromise, fedexPromise]);
+          results.push(...upsResults, ...fedexResults);
 
           return sendJson(res, 200, { ok: true, results });
         } catch (err) {
