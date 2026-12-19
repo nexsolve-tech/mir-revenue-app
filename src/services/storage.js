@@ -23,6 +23,7 @@ import {
   assessClaimEligibility
 } from '../utils/returnsCalc';
 import { googleSheetsApi, normalizeAllowedDomains, normalizeAppsScriptWebAppUrl } from './googleSheetsApi';
+import { supabaseDbApi } from './supabaseDbApi';
 import { evaluateLineVariation } from '../utils/skuComparison';
 import * as XLSX from 'xlsx';
 
@@ -38,6 +39,8 @@ const DEFAULT_SHEET_CONFIG = {
   spreadsheetId: '',
   serviceAccountConnected: false,
   serviceAccountEmail: '',
+  supabaseConnected: false,
+  supabaseUrl: '',
   allowedDomains: ['mir-mosaic.com'],
   enforceDomainWhitelist: true,
   autoSync: true,
@@ -52,15 +55,50 @@ export function extractSpreadsheetIdFromUrl(input = '') {
   return m ? m[1] : s;
 }
 
+export function resolveActiveRemoteMode(cfg = {}) {
+  if (cfg?.syncMode === 'supabase_sql' && cfg?.supabaseConnected) {
+    return 'supabase_sql';
+  }
+  if (cfg?.syncMode === 'apps_script' && cfg?.webAppUrl) {
+    return 'apps_script';
+  }
+  if (cfg?.syncMode === 'service_account' && cfg?.serviceAccountConnected && (cfg?.spreadsheetId || cfg?.sheetUrl)) {
+    return 'service_account';
+  }
+  if (cfg?.supabaseConnected) return 'supabase_sql';
+  if (cfg?.serviceAccountConnected && (cfg?.spreadsheetId || cfg?.sheetUrl)) return 'service_account';
+  if (cfg?.webAppUrl) return 'apps_script';
+  return cfg?.syncMode || 'supabase_sql';
+}
+
 export function isSheetSyncReady(cfg = {}) {
-  if (cfg?.serviceAccountConnected && (cfg?.spreadsheetId || cfg?.sheetUrl)) {
-    return true;
-  }
-  const mode = cfg?.syncMode || 'service_account';
-  if (mode === 'apps_script') {
-    return Boolean(cfg?.webAppUrl);
-  }
+  const mode = resolveActiveRemoteMode(cfg);
+  if (mode === 'supabase_sql') return Boolean(cfg?.supabaseConnected);
+  if (mode === 'service_account') return Boolean(cfg?.serviceAccountConnected && (cfg?.spreadsheetId || cfg?.sheetUrl));
+  if (mode === 'apps_script') return Boolean(cfg?.webAppUrl);
   return false;
+}
+
+async function dispatchRemoteAction(cfg, action, payload) {
+  const mode = resolveActiveRemoteMode(cfg);
+  if (mode === 'supabase_sql') {
+    return supabaseDbApi.postAction({ action, ...payload });
+  }
+  if (mode === 'apps_script') {
+    return googleSheetsApi.postAction(cfg.webAppUrl, { action, ...payload });
+  }
+  return googleSheetsApi.postActionServiceAccount({ action, ...payload });
+}
+
+async function fetchRemoteAllData(cfg) {
+  const mode = resolveActiveRemoteMode(cfg);
+  if (mode === 'supabase_sql') {
+    return supabaseDbApi.getAllData();
+  }
+  if (mode === 'apps_script') {
+    return googleSheetsApi.getAllData(cfg.webAppUrl);
+  }
+  return googleSheetsApi.getAllDataServiceAccount();
 }
 
 const DB_VERSION = 'v7_live_gsheet_no_local_2026';
@@ -287,10 +325,7 @@ function pushToSheetIfConnected(action, payload) {
     };
     if (!isSheetSyncReady(cfg) || cfg.autoSync === false) return { skipped: true };
     try {
-      const result =
-        cfg.syncMode === 'apps_script' && !cfg.serviceAccountConnected
-          ? await googleSheetsApi.postAction(cfg.webAppUrl, { action, ...payload })
-          : await googleSheetsApi.postActionServiceAccount({ action, ...payload });
+      const result = await dispatchRemoteAction(cfg, action, payload);
       const updatedCfg = {
         ...cfg,
         lastSyncedAt: new Date().toISOString(),
@@ -387,43 +422,133 @@ export const storageService = {
       }
     } catch (_) {}
 
-    // 2. Check local Vite / Node middleware config if available
+    // 2. Check Vercel / local Node DB & Google Sheets middleware config
+    let dbCfg = null;
     try {
-      const serverCfg = await googleSheetsApi.getServerConfig();
+      dbCfg = await supabaseDbApi.getConfig();
+    } catch {
+      dbCfg = null;
+    }
+
+    let gsheetCfg = null;
+    try {
+      gsheetCfg = await googleSheetsApi.getServerConfig();
+    } catch {
+      gsheetCfg = null;
+    }
+
+    if (dbCfg || gsheetCfg) {
       const prev = this.getSheetConfig();
+      const dbConnected = Boolean(dbCfg?.isConfigured);
+      const saConnected = Boolean(gsheetCfg?.isConfigured);
+      let nextMode = prev.syncMode;
+      if (dbConnected) {
+        nextMode = 'supabase_sql';
+      } else if (saConnected) {
+        nextMode = 'service_account';
+      }
       const next = {
         ...prev,
-        syncMode: serverCfg.isConfigured ? 'service_account' : prev.syncMode,
-        serviceAccountConnected: Boolean(serverCfg.isConfigured),
-        serviceAccountEmail: serverCfg.clientEmail || prev.serviceAccountEmail || '',
-        spreadsheetId: serverCfg.spreadsheetId || prev.spreadsheetId || '',
-        sheetUrl: serverCfg.sheetUrl || prev.sheetUrl || '',
-        lastSyncError: serverCfg.isConfigured ? '' : prev.lastSyncError,
+        syncMode: nextMode,
+        supabaseConnected: dbConnected,
+        supabaseUrl: dbCfg?.supabaseUrl || prev.supabaseUrl || '',
+        serviceAccountConnected: saConnected,
+        serviceAccountEmail: gsheetCfg?.clientEmail || prev.serviceAccountEmail || '',
+        spreadsheetId: gsheetCfg?.spreadsheetId || prev.spreadsheetId || '',
+        sheetUrl: gsheetCfg?.sheetUrl || prev.sheetUrl || '',
+        lastSyncError: dbConnected || saConnected ? '' : prev.lastSyncError,
         allowedDomains: normalizeAllowedDomains(
-          serverCfg.allowedDomains?.length ? serverCfg.allowedDomains : prev.allowedDomains
+          (dbConnected && dbCfg?.allowedDomains?.length ? dbCfg.allowedDomains : null) ||
+            (gsheetCfg?.allowedDomains?.length ? gsheetCfg.allowedDomains : null) ||
+            prev.allowedDomains
         ),
         enforceDomainWhitelist:
-          serverCfg.enforceDomainWhitelist !== undefined
-            ? Boolean(serverCfg.enforceDomainWhitelist)
+          dbConnected && dbCfg?.enforceDomainWhitelist !== undefined
+            ? Boolean(dbCfg.enforceDomainWhitelist)
+            : gsheetCfg?.enforceDomainWhitelist !== undefined
+            ? Boolean(gsheetCfg.enforceDomainWhitelist)
             : prev.enforceDomainWhitelist
       };
       setStoredItem(STORAGE_KEYS.SHEET_CONFIG, next);
       notifySheetSyncListeners(next);
       return next;
-    } catch {
-      const current = this.getSheetConfig();
-      if (!current.webAppUrl && ENV_WEB_APP_URL) {
-        const fallbackNext = {
-          ...current,
-          syncMode: 'apps_script',
-          webAppUrl: ENV_WEB_APP_URL
-        };
-        setStoredItem(STORAGE_KEYS.SHEET_CONFIG, fallbackNext);
-        notifySheetSyncListeners(fallbackNext);
-        return fallbackNext;
-      }
-      return current;
     }
+
+    const current = this.getSheetConfig();
+    if (!current.webAppUrl && ENV_WEB_APP_URL) {
+      const fallbackNext = {
+        ...current,
+        syncMode: 'apps_script',
+        webAppUrl: ENV_WEB_APP_URL
+      };
+      setStoredItem(STORAGE_KEYS.SHEET_CONFIG, fallbackNext);
+      notifySheetSyncListeners(fallbackNext);
+      return fallbackNext;
+    }
+    return current;
+  },
+
+  async saveServerDbCredentials({ supabaseUrl, serviceRoleKey, allowedDomains, enforceDomainWhitelist }) {
+    const res = await supabaseDbApi.saveConfig({
+      supabaseUrl,
+      serviceRoleKey,
+      allowedDomains,
+      enforceDomainWhitelist
+    });
+    const next = this.saveSheetConfig({
+      syncMode: res.isConfigured ? 'supabase_sql' : this.getSheetConfig().syncMode,
+      supabaseConnected: Boolean(res.isConfigured),
+      supabaseUrl: res.supabaseUrl || supabaseUrl || '',
+      allowedDomains: res.allowedDomains,
+      enforceDomainWhitelist: res.enforceDomainWhitelist,
+      lastSyncError: ''
+    });
+    return { server: res, sheetConfig: next };
+  },
+
+  async migrateSheetToSupabase() {
+    const cfg = this.getSheetConfig();
+    if (!cfg.supabaseConnected) {
+      throw new Error('Save your Supabase URL and Service Role Key (or set SUPABASE_SERVICE_ROLE_KEY on Vercel) first.');
+    }
+    let sourceData = null;
+    if (cfg.serviceAccountConnected && (cfg.spreadsheetId || cfg.sheetUrl)) {
+      sourceData = await googleSheetsApi.getAllDataServiceAccount();
+    } else if (cfg.webAppUrl) {
+      sourceData = await googleSheetsApi.getAllData(cfg.webAppUrl);
+    }
+    const payload = {
+      action: 'syncAll',
+      mirSkus: Array.isArray(sourceData?.mirSkus) ? sourceData.mirSkus : this.getMirSkus(),
+      portalListings: Array.isArray(sourceData?.portalListings) ? sourceData.portalListings : this.getPortalListings(),
+      orders: Array.isArray(sourceData?.orders) ? sourceData.orders : this.getOrders(),
+      returns: Array.isArray(sourceData?.returns) ? sourceData.returns : this.getReturns(),
+      dropdowns: sourceData?.dropdowns || this.getDropdowns(),
+      portalSettings: sourceData?.portalSettings || this.getPortalSettings(),
+      customFields: Array.isArray(sourceData?.customFields) ? sourceData.customFields : this.getCustomFields(),
+      rolesUsers: sourceData?.rolesUsers || {
+        roles: this.getRoles(),
+        users: this.getUsers(),
+        allowedDomains: cfg.allowedDomains,
+        enforceDomainWhitelist: cfg.enforceDomainWhitelist
+      }
+    };
+    await supabaseDbApi.postAction(payload);
+    this.saveSheetConfig({
+      ...cfg,
+      syncMode: 'supabase_sql',
+      lastSyncedAt: new Date().toISOString(),
+      lastSyncError: ''
+    });
+    return {
+      ok: true,
+      counts: {
+        mirSkus: payload.mirSkus.length,
+        portalListings: payload.portalListings.length,
+        orders: payload.orders.length,
+        returns: payload.returns.length
+      }
+    };
   },
 
   async saveServerSheetCredentials({ sheetUrl, spreadsheetId, serviceAccountJson, allowedDomains, enforceDomainWhitelist, syncMode }) {
@@ -467,8 +592,11 @@ export const storageService = {
   async syncAllToGoogleSheet() {
     const cfg = this.getSheetConfig();
     if (!isSheetSyncReady(cfg)) {
+      const activeMode = resolveActiveRemoteMode(cfg);
       throw new Error(
-        cfg.syncMode === 'apps_script'
+        activeMode === 'supabase_sql'
+          ? 'Please connect Supabase Cloud SQL (SUPABASE_SERVICE_ROLE_KEY) first.'
+          : activeMode === 'apps_script'
           ? 'Please configure a Google Apps Script Web App URL first.'
           : 'Please save your Google Spreadsheet URL and Service Account JSON key first.'
       );
@@ -488,10 +616,7 @@ export const storageService = {
         enforceDomainWhitelist: cfg.enforceDomainWhitelist
       }
     };
-    const res =
-      cfg.syncMode === 'apps_script' && !cfg.serviceAccountConnected
-        ? await googleSheetsApi.postAction(cfg.webAppUrl, { action: 'syncAll', ...payload })
-        : await googleSheetsApi.postActionServiceAccount({ action: 'syncAll', ...payload });
+    const res = await dispatchRemoteAction(cfg, 'syncAll', payload);
     const nextCfg = { ...cfg, lastSyncedAt: new Date().toISOString(), lastSyncError: '' };
     this.saveSheetConfig(nextCfg);
     return res;
@@ -499,20 +624,20 @@ export const storageService = {
 
   async pullAllFromGoogleSheet() {
     let cfg = this.getSheetConfig();
-    if (cfg.serviceAccountConnected && cfg.syncMode !== 'service_account') {
-      cfg = this.saveSheetConfig({ syncMode: 'service_account', lastSyncError: '' });
+    const resolvedMode = resolveActiveRemoteMode(cfg);
+    if (resolvedMode && cfg.syncMode !== resolvedMode && (cfg.supabaseConnected || cfg.serviceAccountConnected)) {
+      cfg = this.saveSheetConfig({ syncMode: resolvedMode, lastSyncError: '' });
     }
     if (!isSheetSyncReady(cfg)) {
       throw new Error(
-        cfg.syncMode === 'apps_script'
+        resolvedMode === 'supabase_sql'
+          ? 'Please connect Supabase Cloud SQL (SUPABASE_SERVICE_ROLE_KEY) first.'
+          : resolvedMode === 'apps_script'
           ? 'Please configure a Google Apps Script Web App URL first.'
           : 'Please save your Google Spreadsheet URL and Service Account JSON key first.'
       );
     }
-    const data =
-      cfg.syncMode === 'apps_script'
-        ? await googleSheetsApi.getAllData(cfg.webAppUrl)
-        : await googleSheetsApi.getAllDataServiceAccount();
+    const data = await fetchRemoteAllData(cfg);
     if (Array.isArray(data.mirSkus)) setStoredItem(STORAGE_KEYS.MIR_SKUS, data.mirSkus);
     if (Array.isArray(data.portalListings)) setStoredItem(STORAGE_KEYS.PORTAL_LISTINGS, data.portalListings);
     if (Array.isArray(data.orders)) setStoredItem(STORAGE_KEYS.ORDERS, data.orders);

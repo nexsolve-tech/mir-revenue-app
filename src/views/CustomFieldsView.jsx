@@ -12,7 +12,9 @@ import {
   KeyRound,
   ShieldCheck,
   Copy,
-  Upload
+  Upload,
+  Database,
+  ArrowRightLeft
 } from 'lucide-react';
 import { getEffectivePermissions } from '../utils/permissions';
 import { normalizeAllowedDomains, normalizeAppsScriptWebAppUrl } from '../services/googleSheetsApi';
@@ -25,6 +27,8 @@ export default function CustomFieldsView({
   sheetConfig,
   onSaveSheetConfig,
   onSaveServerSheetCredentials,
+  onSaveServerDbCredentials,
+  onMigrateSheetToDb,
   onTestPing,
   onPushAllToSheet,
   onPullFromSheet,
@@ -42,7 +46,13 @@ export default function CustomFieldsView({
   const [fieldOptions, setFieldOptions] = useState('');
   const [fieldRequired, setFieldRequired] = useState(false);
 
-  const [syncMode, setSyncMode] = useState(sheetConfig?.syncMode || 'service_account');
+  const [syncMode, setSyncMode] = useState(
+    sheetConfig?.syncMode || (sheetConfig?.supabaseConnected ? 'supabase_sql' : 'service_account')
+  );
+  const [supabaseUrl, setSupabaseUrl] = useState(
+    sheetConfig?.supabaseUrl || 'https://ldpozwqxlcymvfqdmebm.supabase.co'
+  );
+  const [serviceRoleKey, setServiceRoleKey] = useState('');
   const [webAppUrl, setWebAppUrl] = useState(sheetConfig?.webAppUrl || '');
   const [sheetUrl, setSheetUrl] = useState(sheetConfig?.sheetUrl || sheetConfig?.spreadsheetId || '');
   const [serviceAccountJson, setServiceAccountJson] = useState('');
@@ -56,7 +66,8 @@ export default function CustomFieldsView({
 
   useEffect(() => {
     if (!sheetConfig) return;
-    setSyncMode(sheetConfig.syncMode || 'service_account');
+    setSyncMode(sheetConfig.syncMode || (sheetConfig.supabaseConnected ? 'supabase_sql' : 'service_account'));
+    if (sheetConfig.supabaseUrl) setSupabaseUrl(sheetConfig.supabaseUrl);
     if (sheetConfig.webAppUrl) setWebAppUrl(sheetConfig.webAppUrl);
     if (sheetConfig.sheetUrl || sheetConfig.spreadsheetId) {
       setSheetUrl(sheetConfig.sheetUrl || sheetConfig.spreadsheetId);
@@ -73,6 +84,8 @@ export default function CustomFieldsView({
     }
   }, [
     sheetConfig?.syncMode,
+    sheetConfig?.supabaseUrl,
+    sheetConfig?.supabaseConnected,
     sheetConfig?.webAppUrl,
     sheetConfig?.sheetUrl,
     sheetConfig?.spreadsheetId,
@@ -83,16 +96,50 @@ export default function CustomFieldsView({
   ]);
 
   const parsedDomains = normalizeAllowedDomains([domain1, domain2]);
+  const isDbReady =
+    Boolean(sheetConfig?.supabaseConnected) ||
+    (Boolean(supabaseUrl.trim()) && Boolean(serviceRoleKey.trim()));
   const isSaReady =
     Boolean(sheetConfig?.serviceAccountEmail || serviceAccountJson.trim()) &&
     Boolean(sheetUrl.trim());
   const canPingOrSync =
-    syncMode === 'apps_script'
+    syncMode === 'supabase_sql'
+      ? Boolean(sheetConfig?.supabaseConnected)
+      : syncMode === 'apps_script'
       ? Boolean(webAppUrl.trim())
       : Boolean(sheetConfig?.serviceAccountConnected);
 
   const handleSaveSheet = async (e) => {
     e.preventDefault();
+    if (syncMode === 'supabase_sql') {
+      if (!onSaveServerDbCredentials) return;
+      setBusy(true);
+      setSyncMessage(null);
+      try {
+        const result = await onSaveServerDbCredentials({
+          supabaseUrl: supabaseUrl.trim(),
+          serviceRoleKey: serviceRoleKey.trim() || undefined,
+          allowedDomains: parsedDomains,
+          enforceDomainWhitelist: enforceWhitelist
+        });
+        onSaveSheetConfig({
+          ...result.sheetConfig,
+          autoSync
+        });
+        setServiceRoleKey('');
+        setSyncMessage({
+          ok: true,
+          text: result.server?.isConfigured
+            ? 'Supabase Cloud SQL connected & domain whitelist saved! Click Test Connection or Pull from Cloud DB.'
+            : 'Supabase URL saved. Please provide SUPABASE_SERVICE_ROLE_KEY (or set it in Vercel Env Vars) to connect.'
+        });
+      } catch (err) {
+        setSyncMessage({ ok: false, text: err.message });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (syncMode === 'apps_script') {
       const cleanedWebAppUrl = normalizeAppsScriptWebAppUrl(webAppUrl);
       if (cleanedWebAppUrl !== webAppUrl) setWebAppUrl(cleanedWebAppUrl);
@@ -225,20 +272,31 @@ export default function CustomFieldsView({
       <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <FileSpreadsheet className="h-5 w-5" />
+            <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${
+              syncMode === 'supabase_sql' ? 'bg-indigo-50 text-indigo-600' : 'bg-emerald-50 text-emerald-600'
+            }`}>
+              {syncMode === 'supabase_sql' ? <Database className="h-5 w-5" /> : <FileSpreadsheet className="h-5 w-5" />}
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Google Sheets Enterprise Sync (Option 3 — Workspace & 2 Company Domains)
+                {syncMode === 'supabase_sql'
+                  ? 'Cloud SQL Database (Supabase PostgreSQL • Active Workspace & 2 Company Domains)'
+                  : 'Google Sheets Enterprise Sync (Workspace & 2 Company Domains)'}
               </h3>
               <p className="text-xs text-slate-500">
-                Syncs directly via Google Sheets API v4 (Service Account) with no public Apps Script URL & no personal Gmail
+                {syncMode === 'supabase_sql'
+                  ? 'All SKUs, Orders, Fulfillment, Tracking & Returns persist live in Supabase PostgreSQL via secure server routes.'
+                  : 'Syncs directly via Google Sheets API v4 (Service Account) with no public Apps Script URL & no personal Gmail'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {sheetConfig?.supabaseConnected && syncMode === 'supabase_sql' && (
+              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">
+                Cloud SQL Connected
+              </span>
+            )}
             {sheetConfig?.serviceAccountConnected && syncMode === 'service_account' && (
               <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md px-2.5 py-1">
                 SA Key Saved
@@ -254,7 +312,18 @@ export default function CustomFieldsView({
 
         {/* Sync Mode Selector + Setup Guide Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+          <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setSyncMode('supabase_sql')}
+              className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
+                syncMode === 'supabase_sql'
+                  ? 'bg-white text-emerald-700 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              Cloud SQL (Supabase Postgres)
+            </button>
             <button
               type="button"
               onClick={() => setSyncMode('service_account')}
@@ -264,7 +333,7 @@ export default function CustomFieldsView({
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Service Account (Active on Vercel &amp; Server)
+              Google Sheets API (Service Account)
             </button>
             <button
               type="button"
@@ -275,7 +344,7 @@ export default function CustomFieldsView({
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Apps Script URL (Blocked on Workspace without &quot;Anyone&quot;)
+              Apps Script URL
             </button>
           </div>
 
@@ -286,11 +355,24 @@ export default function CustomFieldsView({
           >
             {showGuide
               ? 'Hide Setup Guide'
+              : syncMode === 'supabase_sql'
+              ? 'Show Supabase Cloud SQL Guide (3 Steps)'
               : syncMode === 'apps_script'
               ? 'Show Google Sheet Apps Script Guide'
               : 'Show Google Cloud Setup Guide (5 Steps)'}
           </button>
         </div>
+
+        {showGuide && syncMode === 'supabase_sql' && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4 text-xs text-slate-700 space-y-1.5">
+            <div className="font-bold text-emerald-950">How to connect Supabase Cloud SQL (500 MB Free Postgres):</div>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>Open <span className="font-semibold">Supabase Dashboard → mir-revenue-db → Settings → API Keys</span>.</li>
+              <li>Copy your <span className="font-semibold">Project URL</span> and <span className="font-mono font-semibold">service_role</span> secret key (either paste below or add <span className="font-mono">SUPABASE_SERVICE_ROLE_KEY</span> in Vercel Environment Variables).</li>
+              <li>Click <span className="font-semibold">Save Cloud SQL Settings</span>, then click <span className="font-semibold">Migrate Google Sheet → Supabase SQL</span> to copy all existing SKUs &amp; Orders into PostgreSQL.</li>
+            </ol>
+          </div>
+        )}
 
         {showGuide && syncMode === 'apps_script' && (
           <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-4 text-xs text-slate-700 space-y-1.5">
@@ -331,7 +413,41 @@ export default function CustomFieldsView({
         )}
 
         <form onSubmit={handleSaveSheet} className="space-y-4">
-          {syncMode === 'service_account' ? (
+          {syncMode === 'supabase_sql' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Supabase Project URL *
+                </label>
+                <input
+                  type="url"
+                  value={supabaseUrl}
+                  onChange={(e) => setSupabaseUrl(e.target.value)}
+                  placeholder="https://ldpozwqxlcymvfqdmebm.supabase.co"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 mb-1">
+                  <KeyRound className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>
+                    Supabase Service Role Key {sheetConfig?.supabaseConnected ? '(Saved on server — leave blank to keep)' : '*'}
+                  </span>
+                </label>
+                <input
+                  type="password"
+                  value={serviceRoleKey}
+                  onChange={(e) => setServiceRoleKey(e.target.value)}
+                  placeholder={
+                    sheetConfig?.supabaseConnected
+                      ? 'Connected on server — paste only to update key'
+                      : 'Paste eyJ... or sb_secret_... service_role key'
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+          ) : syncMode === 'service_account' ? (
             <>
               <div className="grid grid-cols-1 gap-4">
                 <div>
@@ -487,10 +603,18 @@ export default function CustomFieldsView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="submit"
-                disabled={busy || (syncMode === 'service_account' && !isSaReady)}
+                disabled={
+                  busy ||
+                  (syncMode === 'supabase_sql' && !isDbReady) ||
+                  (syncMode === 'service_account' && !isSaReady)
+                }
                 className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
-                {syncMode === 'service_account' ? 'Save Credentials & Domains' : 'Save URL Settings'}
+                {syncMode === 'supabase_sql'
+                  ? 'Save Cloud SQL Settings'
+                  : syncMode === 'service_account'
+                  ? 'Save Credentials & Domains'
+                  : 'Save URL Settings'}
               </button>
               <button
                 type="button"
@@ -498,7 +622,7 @@ export default function CustomFieldsView({
                 onClick={() =>
                   runAction(
                     () => onTestPing(syncMode === 'apps_script' ? webAppUrl : null, syncMode),
-                    (res) => res?.message || 'Connection verified! Google Sheet API responded.'
+                    (res) => res?.message || 'Connection verified!'
                   )
                 }
                 className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
@@ -506,23 +630,54 @@ export default function CustomFieldsView({
                 <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
                 <span>Test Connection</span>
               </button>
+              {syncMode === 'supabase_sql' && onMigrateSheetToDb && (
+                <button
+                  type="button"
+                  disabled={busy || !sheetConfig?.supabaseConnected}
+                  onClick={() =>
+                    runAction(
+                      onMigrateSheetToDb,
+                      (res) =>
+                        `Migrated to Supabase SQL: ${res?.counts?.mirSkus ?? 0} MIR SKUs, ${res?.counts?.portalListings ?? 0} Listings, ${res?.counts?.orders ?? 0} Orders!`
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
+                  <span>Migrate Google Sheet → Supabase SQL</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy || !canPingOrSync}
-                onClick={() => runAction(onPushAllToSheet, 'All SKUs, Orders, Dropdowns, Portal Rules & Team Config pushed to Google Sheet!')}
+                onClick={() =>
+                  runAction(
+                    onPushAllToSheet,
+                    syncMode === 'supabase_sql'
+                      ? 'All SKUs, Orders, Dropdowns, Portal Rules & Team Config saved to Supabase Cloud SQL!'
+                      : 'All SKUs, Orders, Dropdowns, Portal Rules & Team Config pushed to Google Sheet!'
+                  )
+                }
                 className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 <UploadCloud className="h-3.5 w-3.5" />
-                <span>Push All to Sheet</span>
+                <span>{syncMode === 'supabase_sql' ? 'Push All to Cloud SQL' : 'Push All to Sheet'}</span>
               </button>
               <button
                 type="button"
                 disabled={busy || !canPingOrSync}
-                onClick={() => runAction(onPullFromSheet, 'Latest records pulled from Google Sheet!')}
+                onClick={() =>
+                  runAction(
+                    onPullFromSheet,
+                    syncMode === 'supabase_sql'
+                      ? 'Latest records pulled from Supabase Cloud SQL!'
+                      : 'Latest records pulled from Google Sheet!'
+                  )
+                }
                 className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
               >
                 <DownloadCloud className="h-3.5 w-3.5" />
-                <span>Pull from Sheet</span>
+                <span>{syncMode === 'supabase_sql' ? 'Pull from Cloud SQL' : 'Pull from Sheet'}</span>
               </button>
               {syncMode === 'apps_script' && Boolean(webAppUrl.trim()) && (
                 <button
@@ -547,7 +702,9 @@ export default function CustomFieldsView({
               )}
             </div>
             <p className="text-[11px] text-slate-500">
-              Live Google Sheet Mode is active (no localStorage/IndexedDB cache for Orders, Returns, or SKUs) — refreshing the browser always fetches the latest rows from your Google Sheet.
+              {syncMode === 'supabase_sql'
+                ? 'Live Cloud SQL Mode is active (no localStorage/IndexedDB cache for Orders, Returns, or SKUs) — refreshing the browser always fetches the latest rows from Supabase PostgreSQL.'
+                : 'Live Google Sheet Mode is active (no localStorage/IndexedDB cache for Orders, Returns, or SKUs) — refreshing the browser always fetches the latest rows from your Google Sheet.'}
             </p>
           </div>
         </form>

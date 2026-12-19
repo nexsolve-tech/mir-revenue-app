@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { storageService, isSheetSyncReady } from './services/storage';
 import { googleSheetsApi } from './services/googleSheetsApi';
+import { supabaseDbApi } from './services/supabaseDbApi';
 import { syncTrackingPackages } from './services/carrierTrackingApi';
 import { APP_MODULES } from './data/initialData';
 import { getEffectivePermissions } from './utils/permissions';
@@ -831,8 +832,16 @@ export default function App() {
               sheetConfig={sheetConfig}
               onSaveSheetConfig={handleSaveSheetConfig}
               onSaveServerSheetCredentials={(payload) => storageService.saveServerSheetCredentials(payload)}
+              onSaveServerDbCredentials={(payload) => storageService.saveServerDbCredentials(payload)}
+              onMigrateSheetToDb={async () => {
+                const res = await storageService.migrateSheetToSupabase();
+                setSheetConfig(storageService.getSheetConfig());
+                return res;
+              }}
               onTestPing={(url, mode) =>
-                mode === 'apps_script'
+                mode === 'supabase_sql'
+                  ? supabaseDbApi.ping()
+                  : mode === 'apps_script'
                   ? googleSheetsApi.ping(url)
                   : googleSheetsApi.pingServiceAccount()
               }

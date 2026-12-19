@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attachGoogleSheetsRoutes } from './googleSheetsMiddleware.js';
+import { attachSupabaseDbRoutes } from './supabaseDbMiddleware.js';
 import { attachCarrierRoutes } from './carrierApiMiddleware.js';
 
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
@@ -38,6 +39,7 @@ export function createProdRequestHandler() {
 
   attachCarrierRoutes(middlewares);
   attachGoogleSheetsRoutes(middlewares);
+  attachSupabaseDbRoutes(middlewares);
 
   return async (req, res) => {
     const reqUrl = String(req.url || '/');

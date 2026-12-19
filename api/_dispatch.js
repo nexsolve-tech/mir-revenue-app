@@ -1,5 +1,6 @@
 import { attachGoogleSheetsRoutes } from '../server/googleSheetsMiddleware.js';
 import { attachCarrierRoutes } from '../server/carrierApiMiddleware.js';
+import { attachSupabaseDbRoutes } from '../server/supabaseDbMiddleware.js';
 
 const routeTable = [];
 const mockMiddlewareApp = {
@@ -10,6 +11,7 @@ const mockMiddlewareApp = {
 
 attachCarrierRoutes(mockMiddlewareApp);
 attachGoogleSheetsRoutes(mockMiddlewareApp);
+attachSupabaseDbRoutes(mockMiddlewareApp);
 
 /**
  * Shared Vercel Serverless Function dispatcher delegating to existing server middleware handlers.

@@ -8,7 +8,7 @@ import {
   Users,
   FileSpreadsheet
 } from 'lucide-react';
-import { isSheetSyncReady } from '../services/storage';
+import { isSheetSyncReady, resolveActiveRemoteMode } from '../services/storage';
 
 export default function Header({
   currentUser,
@@ -41,6 +41,7 @@ export default function Header({
   const currentRole = roles[currentUser.role] || { name: currentUser.role };
   const isAdmin = currentUser?.role === 'admin';
   const isSheetConnected = isSheetSyncReady(sheetConfig);
+  const isCloudSql = resolveActiveRemoteMode(sheetConfig) === 'supabase_sql' && Boolean(sheetConfig?.supabaseConnected);
 
   return (
     <header className="sticky top-0 z-20 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white px-5">
@@ -70,10 +71,14 @@ export default function Header({
             onClick={onPullSheet}
             disabled={isPulling || isSyncing}
             className="hidden sm:flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 transition-colors"
-            title="Fetch latest manual edits directly from live Google Sheet"
+            title={isCloudSql ? 'Fetch latest rows from Supabase Cloud SQL' : 'Fetch latest manual edits directly from live Google Sheet'}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isPulling ? 'animate-spin' : ''}`} />
-            <span>{isPulling ? 'Loading Sheet...' : 'Pull Sheet'}</span>
+            <span>
+              {isPulling
+                ? isCloudSql ? 'Loading DB...' : 'Loading Sheet...'
+                : isCloudSql ? 'Pull Cloud DB' : 'Pull Sheet'}
+            </span>
           </button>
         )}
 
@@ -104,10 +109,10 @@ export default function Header({
               )}
               <span>
                 {isSyncing
-                  ? 'Saving to Sheet...'
+                  ? isCloudSql ? 'Saving to Cloud SQL...' : 'Saving to Sheet...'
                   : sheetConfig?.lastSyncError
-                  ? 'Sheet Error (Retry)'
-                  : 'Live Google Sheet'}
+                  ? isCloudSql ? 'Cloud SQL Error (Retry)' : 'Sheet Error (Retry)'
+                  : isCloudSql ? 'Live Cloud SQL' : 'Live Google Sheet'}
               </span>
             </button>
           ) : (
