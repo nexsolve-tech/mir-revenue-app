@@ -53,11 +53,14 @@ export function extractSpreadsheetIdFromUrl(input = '') {
 }
 
 export function isSheetSyncReady(cfg = {}) {
+  if (cfg?.serviceAccountConnected && (cfg?.spreadsheetId || cfg?.sheetUrl)) {
+    return true;
+  }
   const mode = cfg?.syncMode || 'service_account';
   if (mode === 'apps_script') {
     return Boolean(cfg?.webAppUrl);
   }
-  return Boolean(cfg?.serviceAccountConnected && (cfg?.spreadsheetId || cfg?.sheetUrl));
+  return false;
 }
 
 const DB_VERSION = 'v7_live_gsheet_no_local_2026';
@@ -285,7 +288,7 @@ function pushToSheetIfConnected(action, payload) {
     if (!isSheetSyncReady(cfg) || cfg.autoSync === false) return { skipped: true };
     try {
       const result =
-        cfg.syncMode === 'apps_script'
+        cfg.syncMode === 'apps_script' && !cfg.serviceAccountConnected
           ? await googleSheetsApi.postAction(cfg.webAppUrl, { action, ...payload })
           : await googleSheetsApi.postActionServiceAccount({ action, ...payload });
       const updatedCfg = {
@@ -486,7 +489,7 @@ export const storageService = {
       }
     };
     const res =
-      cfg.syncMode === 'apps_script'
+      cfg.syncMode === 'apps_script' && !cfg.serviceAccountConnected
         ? await googleSheetsApi.postAction(cfg.webAppUrl, { action: 'syncAll', ...payload })
         : await googleSheetsApi.postActionServiceAccount({ action: 'syncAll', ...payload });
     const nextCfg = { ...cfg, lastSyncedAt: new Date().toISOString(), lastSyncError: '' };
@@ -495,7 +498,10 @@ export const storageService = {
   },
 
   async pullAllFromGoogleSheet() {
-    const cfg = this.getSheetConfig();
+    let cfg = this.getSheetConfig();
+    if (cfg.serviceAccountConnected && cfg.syncMode !== 'service_account') {
+      cfg = this.saveSheetConfig({ syncMode: 'service_account', lastSyncError: '' });
+    }
     if (!isSheetSyncReady(cfg)) {
       throw new Error(
         cfg.syncMode === 'apps_script'

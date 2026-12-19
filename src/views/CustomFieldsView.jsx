@@ -257,17 +257,6 @@ export default function CustomFieldsView({
           <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
             <button
               type="button"
-              onClick={() => setSyncMode('apps_script')}
-              className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
-                syncMode === 'apps_script'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              Apps Script Web App (GitHub Pages Ready)
-            </button>
-            <button
-              type="button"
               onClick={() => setSyncMode('service_account')}
               className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
                 syncMode === 'service_account'
@@ -275,7 +264,18 @@ export default function CustomFieldsView({
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Service Account (Local / Node Server)
+              Service Account (Active on Vercel &amp; Server)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSyncMode('apps_script')}
+              className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
+                syncMode === 'apps_script'
+                  ? 'bg-white text-amber-800 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              Apps Script URL (Blocked on Workspace without &quot;Anyone&quot;)
             </button>
           </div>
 
