@@ -86,6 +86,9 @@ export const supabaseDbApi = {
     if (payload.rolesUsers) {
       lastRes = await sendSingleDbAction({ action: 'saveRolesUsers', rolesUsers: payload.rolesUsers });
     }
+    if (payload.branding) {
+      lastRes = await sendSingleDbAction({ action: 'saveBranding', branding: payload.branding });
+    }
     return lastRes;
   }
 };

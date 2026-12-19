@@ -17,6 +17,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -68,7 +69,9 @@ export default function ReturnsView({
   onOpenReturnsUpload,
   onDownloadSampleCsv,
   onExportReturns,
-  onReconcileUnmatched
+  onReconcileUnmatched,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'order_returns');
 
@@ -84,6 +87,21 @@ export default function ReturnsView({
   const [monthFilter, setMonthFilter] = useState([]);
   const [rtvFilter, setRtvFilter] = useState([]);
   const [searchText, setSearchText] = useState('');
+
+  const activeFilterCount =
+    portalFilter.length + returnedFilter.length + fpFilter.length + classFilter.length + exceptionFilter.length + monthFilter.length + rtvFilter.length + (searchText.trim() ? 1 : 0) + (hasGlobalSearch ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setPortalFilter([]);
+    setReturnedFilter([]);
+    setFpFilter([]);
+    setClassFilter([]);
+    setExceptionFilter([]);
+    setMonthFilter([]);
+    setRtvFilter([]);
+    setSearchText('');
+    if (onResetGlobalSearch) onResetGlobalSearch();
+  };
 
   const portalOptions = useMemo(() => {
     const base = dropdowns?.portalName?.options || [];
@@ -341,6 +359,8 @@ export default function ReturnsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
+
             <button
               type="button"
               onClick={onDownloadSampleCsv}

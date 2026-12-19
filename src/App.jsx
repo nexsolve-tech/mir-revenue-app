@@ -54,6 +54,8 @@ export default function App() {
   const [sheetConfig, setSheetConfig] = useState({});
   const [trackingApiConfig, setTrackingApiConfig] = useState({});
   const [importTemplates, setImportTemplates] = useState({});
+  const [branding, setBranding] = useState(() => storageService.getBranding());
+  const [theme, setTheme] = useState(() => storageService.getTheme());
 
   const [activeTab, setActiveTab] = useState('order_booking');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -119,6 +121,7 @@ export default function App() {
     setSheetConfig(storageService.getSheetConfig());
     setTrackingApiConfig(storageService.getTrackingApiConfig());
     setImportTemplates(storageService.getImportTemplates());
+    setBranding(storageService.getBranding());
     setCurrentUser(storageService.getCurrentUser());
 
     (async () => {
@@ -138,6 +141,7 @@ export default function App() {
           setCustomFields(storageService.getCustomFields());
           setRoles(storageService.getRoles());
           setUsers(storageService.getUsers());
+          setBranding(storageService.getBranding());
           setSheetConfig(storageService.getSheetConfig());
         } catch (err) {
           console.error('Auto-pull from Google Sheet failed:', err);
@@ -413,6 +417,7 @@ export default function App() {
       setCustomFields(storageService.getCustomFields());
       setRoles(storageService.getRoles());
       setUsers(storageService.getUsers());
+      setBranding(storageService.getBranding());
       setSheetConfig(storageService.getSheetConfig());
     } catch (err) {
       alert(`Failed to pull live data from Google Sheet: ${err.message}`);
@@ -448,8 +453,32 @@ export default function App() {
     setImportTemplates({ ...storageService.getImportTemplates() });
   };
 
+  const handleSaveBranding = (nextBranding) => {
+    const saved = storageService.saveBranding(nextBranding);
+    setBranding(saved);
+  };
+
+  const handleToggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    storageService.saveTheme(next);
+    setTheme(next);
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', next === 'dark');
+    }
+  };
+
   if (!currentUser) {
-    return <LoginPage onLogin={handleLogin} users={users} roles={roles} sheetConfig={sheetConfig} />;
+    return (
+      <LoginPage
+        onLogin={handleLogin}
+        users={users}
+        roles={roles}
+        sheetConfig={sheetConfig}
+        branding={branding}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      />
+    );
   }
 
   const activeModuleMeta = APP_MODULES.find(m => m.key === activeTab);
@@ -628,6 +657,7 @@ export default function App() {
         currentUser={currentUser}
         roles={roles}
         onLogout={handleLogout}
+        branding={branding}
       />
 
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
@@ -645,6 +675,8 @@ export default function App() {
           isSyncing={isSyncing || isAutoSyncing}
           isPulling={isPullingSheet}
           onOpenSheetSetup={() => setActiveTab('field_manager')}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
 
         <main className="flex-1 overflow-y-auto p-5 lg:p-6">
@@ -702,6 +734,8 @@ export default function App() {
               onOpenBulkUpload={() => setUploadModalState({ open: true, mode: 'skus' })}
               onDownloadSampleCsv={() => storageService.downloadSkuSampleCsv()}
               onExportSkus={(list) => storageService.exportSkusToExcel(list)}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -725,6 +759,8 @@ export default function App() {
               onDeleteOrder={handleDeleteOrder}
               onOpenBulkUpload={() => setUploadModalState({ open: true, mode: 'orders' })}
               onExportOrders={(list) => storageService.exportOrdersToExcel(list)}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -742,6 +778,8 @@ export default function App() {
               }}
               onOpenUpload={() => setIsFulfillmentUploadOpen(true)}
               onExportOrders={(list) => storageService.exportOrdersToExcel(list)}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -757,6 +795,8 @@ export default function App() {
               }}
               onOpenPenaltyUpload={() => setIsPenaltyUploadOpen(true)}
               onExportPenalties={(list) => storageService.exportPenaltiesToExcel(list)}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -776,6 +816,8 @@ export default function App() {
               onSyncActiveShipments={handleSyncActiveShipments}
               onExportTracking={(list) => storageService.exportTrackingToExcel(list)}
               isSyncingApi={isSyncingTrackingApi}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -796,6 +838,8 @@ export default function App() {
               onDownloadSampleCsv={() => storageService.downloadReturnsSampleCsv()}
               onExportReturns={(list) => storageService.exportReturnsToExcel(list)}
               onReconcileUnmatched={handleReconcileUnmatchedReturns}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -810,6 +854,8 @@ export default function App() {
               onOpenPhysicalUpload={() => setIsPhysicalUploadOpen(true)}
               onDownloadSampleCsv={() => storageService.downloadPhysicalReturnsSampleCsv()}
               onExportPhysicalReturns={(list) => storageService.exportPhysicalReturnsToExcel(list)}
+              hasGlobalSearch={Boolean(globalSearch.trim())}
+              onResetGlobalSearch={() => setGlobalSearch('')}
             />
           )}
 
@@ -856,6 +902,10 @@ export default function App() {
                 setReturnsList(storageService.getReturns());
                 alert('All operational records cleared. Workspace is ready for clean testing.');
               }}
+              branding={branding}
+              onSaveBranding={handleSaveBranding}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
               currentUser={currentUser}
               roles={roles}
             />

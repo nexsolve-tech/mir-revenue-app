@@ -5,12 +5,12 @@ import {
   Edit3,
   AlertTriangle,
   CheckCircle2,
-  RotateCcw,
   DollarSign,
   Scale,
   Receipt
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -65,7 +65,9 @@ export default function PenaltyCalculationView({
   roles,
   onEditPenalty,
   onOpenPenaltyUpload,
-  onExportPenalties
+  onExportPenalties,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'penalty_calc');
 
@@ -242,6 +244,18 @@ export default function PenaltyCalculationView({
     };
   }, [filteredOrders, penaltyOrders, monthFilter, portalFilter, whFilter, skuFilter, disputeFilter, orderValMin, orderValMax, penaltyMin, penaltyMax, poDateFrom, poDateTo, closeDateFrom, closeDateTo]);
 
+  const activeFilterCount =
+    monthFilter.length +
+    skuFilter.length +
+    whFilter.length +
+    portalFilter.length +
+    disputeFilter.length +
+    (orderValMin || orderValMax ? 1 : 0) +
+    (penaltyMin || penaltyMax ? 1 : 0) +
+    (poDateFrom || poDateTo ? 1 : 0) +
+    (closeDateFrom || closeDateTo ? 1 : 0) +
+    (hasGlobalSearch ? 1 : 0);
+
   const handleResetFilters = () => {
     setMonthFilter([]);
     setSkuFilter([]);
@@ -256,6 +270,7 @@ export default function PenaltyCalculationView({
     setPoDateTo('');
     setCloseDateFrom('');
     setCloseDateTo('');
+    if (onResetGlobalSearch) onResetGlobalSearch();
   };
 
   const formatUsd = (n) => {
@@ -323,14 +338,7 @@ export default function PenaltyCalculationView({
                 <span>Upload Platform Penalty Excel</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Filters</span>
-            </button>
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
             <button
               type="button"
               onClick={() => onExportPenalties(filteredOrders)}

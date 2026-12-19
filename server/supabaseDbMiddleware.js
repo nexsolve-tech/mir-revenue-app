@@ -479,6 +479,7 @@ async function handleDbAction(creds, payload) {
     if (payload.portalSettings) await upsertConfigKey(creds, 'portalSettings', payload.portalSettings);
     if (payload.customFields) await upsertConfigKey(creds, 'customFields', payload.customFields);
     if (payload.rolesUsers) await upsertConfigKey(creds, 'rolesUsers', payload.rolesUsers);
+    if (payload.branding) await upsertConfigKey(creds, 'branding', payload.branding);
     return { ok: true, syncedAt: nowIso };
   }
 
@@ -537,6 +538,11 @@ async function handleDbAction(creds, payload) {
 
   if (action === 'saveRolesUsers') {
     await upsertConfigKey(creds, 'rolesUsers', payload.rolesUsers || {});
+    return { ok: true, syncedAt: nowIso };
+  }
+
+  if (action === 'saveBranding') {
+    await upsertConfigKey(creds, 'branding', payload.branding || {});
     return { ok: true, syncedAt: nowIso };
   }
 
@@ -607,7 +613,8 @@ export function attachSupabaseDbRoutes(middlewares) {
         dropdowns: cfgMap.get('dropdowns') || null,
         portalSettings: cfgMap.get('portalSettings') || null,
         customFields: cfgMap.get('customFields') || null,
-        rolesUsers: cfgMap.get('rolesUsers') || null
+        rolesUsers: cfgMap.get('rolesUsers') || null,
+        branding: cfgMap.get('branding') || null
       });
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });

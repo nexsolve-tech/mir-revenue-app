@@ -16,6 +16,7 @@ import {
   Percent
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -76,7 +77,9 @@ export default function OrdersView({
   onEditOrder,
   onDeleteOrder,
   onOpenBulkUpload,
-  onExportOrders
+  onExportOrders,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'order_booking');
 
@@ -258,6 +261,15 @@ export default function OrdersView({
   };
 
   const isFlagFilterActive = verificationFilter.includes('Has Discount (>0%)');
+  const activeFilterCount =
+    portalFilter.length + monthFilter.length + verificationFilter.length + (hasGlobalSearch ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setPortalFilter([]);
+    setMonthFilter([]);
+    setVerificationFilter([]);
+    if (onResetGlobalSearch) onResetGlobalSearch();
+  };
 
   const renderDiscountCell = (discount, masterCost, orderPrice) => {
     const label = discount?.label || '';
@@ -417,6 +429,7 @@ export default function OrdersView({
                 </button>
               </>
             )}
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
             <button
               type="button"
               onClick={() => onExportOrders(filteredOrders)}

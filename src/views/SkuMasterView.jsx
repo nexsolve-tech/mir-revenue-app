@@ -15,6 +15,7 @@ import {
   Palette
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -36,7 +37,9 @@ export default function SkuMasterView({
   onDeleteListing,
   onOpenBulkUpload,
   onDownloadSampleCsv,
-  onExportSkus
+  onExportSkus,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'sku_master');
 
@@ -49,6 +52,19 @@ export default function SkuMasterView({
   const [uomFilter, setUomFilter] = useState([]);
   const [baseProductFilter, setBaseProductFilter] = useState([]);
   const [skuSearch, setSkuSearch] = useState('');
+
+  const activeFilterCount =
+    baseProductFilter.length + portalFilter.length + typeFilter.length + statusFilter.length + uomFilter.length + (skuSearch.trim() ? 1 : 0) + (hasGlobalSearch ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setBaseProductFilter([]);
+    setPortalFilter([]);
+    setTypeFilter([]);
+    setStatusFilter([]);
+    setUomFilter([]);
+    setSkuSearch('');
+    if (onResetGlobalSearch) onResetGlobalSearch();
+  };
 
   const skuCustomFields = customFields.filter(f => f.section === 'sku_master');
 
@@ -273,6 +289,7 @@ export default function SkuMasterView({
               <FileDown className="h-3.5 w-3.5" />
               <span>Download Sample CSV</span>
             </button>
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
             <button
               type="button"
               onClick={() => onExportSkus(filteredJoined)}

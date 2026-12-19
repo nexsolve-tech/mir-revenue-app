@@ -6,7 +6,9 @@ import {
   AlertCircle,
   ChevronDown,
   Users,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { isSheetSyncReady, resolveActiveRemoteMode } from '../services/storage';
 
@@ -23,7 +25,9 @@ export default function Header({
   onPullSheet,
   isSyncing,
   isPulling,
-  onOpenSheetSetup
+  onOpenSheetSetup,
+  theme = 'light',
+  onToggleTheme
 }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -63,8 +67,24 @@ export default function Header({
         </div>
       </div>
 
-      {/* Right: Google Sheet Sync Pill + Pull Refresh + Clean User Switcher */}
+      {/* Right: Theme Toggle + Cloud Sync Pill + Pull Refresh + Clean User Switcher */}
       <div className="flex items-center gap-2.5">
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-indigo-600" />
+            )}
+            <span className="hidden lg:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        )}
+
         {isSheetConnected && onPullSheet && (
           <button
             type="button"

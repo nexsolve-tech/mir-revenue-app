@@ -14,7 +14,10 @@ import {
   Copy,
   Upload,
   Database,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Image as ImageIcon,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { getEffectivePermissions } from '../utils/permissions';
 import { normalizeAllowedDomains, normalizeAppsScriptWebAppUrl } from '../services/googleSheetsApi';
@@ -34,6 +37,10 @@ export default function CustomFieldsView({
   onPullFromSheet,
   onClearTransactions,
   onClearAllRecords,
+  branding = {},
+  onSaveBranding,
+  theme = 'light',
+  onToggleTheme,
   currentUser,
   roles
 }) {
@@ -45,6 +52,10 @@ export default function CustomFieldsView({
   const [fieldSection, setFieldSection] = useState('sku_master');
   const [fieldOptions, setFieldOptions] = useState('');
   const [fieldRequired, setFieldRequired] = useState(false);
+
+  const [companyName, setCompanyName] = useState(branding?.companyName || 'MIR Operations');
+  const [companySubtitle, setCompanySubtitle] = useState(branding?.companySubtitle || 'Multi-Portal US Operations');
+  const [brandingStatus, setBrandingStatus] = useState('');
 
   const [syncMode, setSyncMode] = useState(
     sheetConfig?.syncMode || (sheetConfig?.supabaseConnected ? 'supabase_sql' : 'service_account')
@@ -245,6 +256,64 @@ export default function CustomFieldsView({
     }
   };
 
+  useEffect(() => {
+    if (branding?.companyName !== undefined) setCompanyName(branding.companyName || 'MIR Operations');
+    if (branding?.companySubtitle !== undefined) setCompanySubtitle(branding.companySubtitle || 'Multi-Portal US Operations');
+  }, [branding?.companyName, branding?.companySubtitle]);
+
+  const handleLogoUpload = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onSaveBranding) return;
+    if (!file.type.startsWith('image/')) {
+      setBrandingStatus('Please choose an image file (PNG, JPG, WebP, or SVG).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
+      if (file.type === 'image/svg+xml') {
+        if (rawDataUrl.length > 180000) {
+          setBrandingStatus('SVG logo is too large (max ~130 KB). Please use a smaller SVG or PNG.');
+          return;
+        }
+        onSaveBranding({ companyLogo: rawDataUrl, companyName, companySubtitle });
+        setBrandingStatus('Company logo updated and synced!');
+        return;
+      }
+      const img = new window.Image();
+      img.onload = () => {
+        const maxW = 280;
+        const maxH = 120;
+        const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressedUrl = canvas.toDataURL('image/png');
+        onSaveBranding({ companyLogo: compressedUrl, companyName, companySubtitle });
+        setBrandingStatus('Company logo uploaded and synced!');
+      };
+      img.onerror = () => setBrandingStatus('Could not decode image file.');
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveBrandingText = (e) => {
+    e.preventDefault();
+    if (!onSaveBranding) return;
+    onSaveBranding({
+      companyLogo: branding?.companyLogo || '',
+      companyName: companyName.trim() || 'MIR Operations',
+      companySubtitle: companySubtitle.trim() || 'Multi-Portal US Operations'
+    });
+    setBrandingStatus('Company name & branding saved!');
+  };
+
   const handleCreateField = (e) => {
     e.preventDefault();
     if (!perms.create || !fieldLabel.trim()) return;
@@ -267,6 +336,128 @@ export default function CustomFieldsView({
 
   return (
     <div className="space-y-6">
+      {/* SECTION 0: COMPANY LOGO & APPEARANCE (ADMIN ONLY) */}
+      {isAdmin && onSaveBranding && (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <ImageIcon className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Company Logo, Workspace Branding &amp; Theme
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Upload your company logo (displayed in the sidebar and login screen) and switch Light / Dark theme
+                </p>
+              </div>
+            </div>
+
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+              >
+                {theme === 'dark' ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-amber-400" />
+                    <span>Switch to Light Theme</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>Switch to Dark Theme</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          {brandingStatus && (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{brandingStatus}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5">
+                {branding?.companyLogo ? (
+                  <img
+                    src={branding.companyLogo}
+                    alt="Company Logo Preview"
+                    className="max-h-full max-w-full object-contain"
+                  />
+                ) : (
+                  <span className="text-[11px] font-medium text-slate-400 text-center">No Logo</span>
+                )}
+              </div>
+              <div className="flex flex-col gap-2 min-w-0">
+                <label className="cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{branding?.companyLogo ? 'Replace Logo' : 'Upload Company Logo'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                </label>
+                {branding?.companyLogo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveBranding({ ...branding, companyLogo: '' });
+                      setBrandingStatus('Company logo removed.');
+                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Remove Logo</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveBrandingText} className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Company Name
+                </label>
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="MIR Operations"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Subtitle / Tagline
+                </label>
+                <input
+                  type="text"
+                  value={companySubtitle}
+                  onChange={(e) => setCompanySubtitle(e.target.value)}
+                  placeholder="Multi-Portal US Operations"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Save Branding Name
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* SECTION 1: GOOGLE SHEETS LIVE SYNC (ADMIN ONLY) */}
       {isAdmin && (
       <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">

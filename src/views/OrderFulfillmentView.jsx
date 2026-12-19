@@ -13,6 +13,7 @@ import {
   Hourglass
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -27,7 +28,9 @@ export default function OrderFulfillmentView({
   roles,
   onEditFulfillment,
   onOpenUpload,
-  onExportOrders
+  onExportOrders,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'order_fulfillment');
   const isAdmin = currentUser?.role === 'admin';
@@ -39,6 +42,18 @@ export default function OrderFulfillmentView({
   const [statusFilter, setStatusFilter] = useState([]);
   const [expandedPOs, setExpandedPOs] = useState({});
   const [showPortalPenaltyPanel, setShowPortalPenaltyPanel] = useState(false);
+
+  const activeFilterCount =
+    portalFilter.length + whFilter.length + processorFilter.length + monthFilter.length + statusFilter.length + (hasGlobalSearch ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setPortalFilter([]);
+    setWhFilter([]);
+    setProcessorFilter([]);
+    setMonthFilter([]);
+    setStatusFilter([]);
+    if (onResetGlobalSearch) onResetGlobalSearch();
+  };
 
   const isOrderBacklog = (o) => {
     const lines = Array.isArray(o.lineItems) ? o.lineItems : [];
@@ -283,6 +298,8 @@ export default function OrderFulfillmentView({
                 <span>Portal Penalty Rules (%)</span>
               </button>
             )}
+
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
 
             <button
               type="button"

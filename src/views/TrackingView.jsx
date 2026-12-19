@@ -17,6 +17,7 @@ import {
   Truck
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -69,7 +70,9 @@ export default function TrackingView({
   onOpenTrackingUpload,
   onSyncActiveShipments,
   onExportTracking,
-  isSyncingApi = false
+  isSyncingApi = false,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'delivery_tracking');
   const isAdmin = currentUser?.role === 'admin';
@@ -324,6 +327,17 @@ export default function TrackingView({
 
   const isDelayQuickActive = statusFilter.includes('Delayed (DOD < Today)');
   const isPendingQuickActive = statusFilter.includes('Pending Tracking');
+  const activeFilterCount =
+    portalFilter.length + carrierFilter.length + statusFilter.length + monthFilter.length + zipFilter.length + (hasGlobalSearch ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setPortalFilter([]);
+    setCarrierFilter([]);
+    setStatusFilter([]);
+    setMonthFilter([]);
+    setZipFilter([]);
+    if (onResetGlobalSearch) onResetGlobalSearch();
+  };
 
   return (
     <div className="space-y-5">
@@ -446,6 +460,8 @@ export default function TrackingView({
                 <span>Carrier API Settings</span>
               </button>
             )}
+
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
 
             <button
               type="button"

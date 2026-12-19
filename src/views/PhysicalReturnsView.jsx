@@ -11,6 +11,7 @@ import {
   Search
 } from 'lucide-react';
 import KpiCard from '../components/KpiCard';
+import ResetFiltersButton from '../components/ResetFiltersButton';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -26,7 +27,9 @@ export default function PhysicalReturnsView({
   onQuickUpdateClaimStatus,
   onOpenPhysicalUpload,
   onDownloadSampleCsv,
-  onExportPhysicalReturns
+  onExportPhysicalReturns,
+  hasGlobalSearch = false,
+  onResetGlobalSearch
 }) {
   const perms = getEffectivePermissions(currentUser, roles, 'physical_returns');
 
@@ -37,6 +40,18 @@ export default function PhysicalReturnsView({
   const [physStatusFilter, setPhysStatusFilter] = useState([]);
   const [claimStatusFilter, setClaimStatusFilter] = useState([]);
   const [searchText, setSearchText] = useState('');
+
+  const activeFilterCount =
+    portalFilter.length + whFilter.length + physStatusFilter.length + claimStatusFilter.length + (searchText.trim() ? 1 : 0) + (hasGlobalSearch ? 1 : 0);
+
+  const handleResetFilters = () => {
+    setPortalFilter([]);
+    setWhFilter([]);
+    setPhysStatusFilter([]);
+    setClaimStatusFilter([]);
+    setSearchText('');
+    if (onResetGlobalSearch) onResetGlobalSearch();
+  };
 
   const portalOptions = useMemo(() => {
     const base = dropdowns?.portalName?.options || [];
@@ -187,6 +202,7 @@ export default function PhysicalReturnsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ResetFiltersButton activeCount={activeFilterCount} onClick={handleResetFilters} />
             <button
               type="button"
               onClick={onDownloadSampleCsv}

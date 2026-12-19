@@ -31,7 +31,8 @@ export default function Sidebar({
   counts,
   currentUser,
   roles,
-  onLogout
+  onLogout,
+  branding = {}
 }) {
   const isAdmin = currentUser?.role === 'admin';
 
@@ -112,17 +113,31 @@ export default function Sidebar({
     >
       {/* Brand Header */}
       <div className="flex h-16 items-center justify-between border-b border-slate-200 px-3.5">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-            <Building2 className="h-4.5 w-4.5" />
-          </div>
+        <div
+          onClick={() => isAdmin && setActiveTab('field_manager')}
+          title={isAdmin ? 'Click to upload company logo or manage setup' : undefined}
+          className={`flex items-center gap-2.5 overflow-hidden ${isAdmin ? 'cursor-pointer' : ''}`}
+        >
+          {branding?.companyLogo ? (
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+              <img
+                src={branding.companyLogo}
+                alt={branding.companyName || 'Company Logo'}
+                className="h-full w-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+              <Building2 className="h-4.5 w-4.5" />
+            </div>
+          )}
           {!collapsed && (
             <div className="flex flex-col overflow-hidden">
               <span className="truncate text-sm font-bold tracking-tight text-slate-900">
-                MIR Operations
+                {branding?.companyName || 'MIR Operations'}
               </span>
               <span className="text-[11px] font-medium text-slate-400 truncate">
-                Multi-Portal US Operations
+                {branding?.companySubtitle || 'Multi-Portal US Operations'}
               </span>
             </div>
           )}

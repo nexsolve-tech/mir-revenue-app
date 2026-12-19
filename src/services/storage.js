@@ -116,6 +116,8 @@ const STORAGE_KEYS = {
   ROLES: 'mir_rev_roles',
   USERS: 'mir_rev_users',
   CURRENT_USER: 'mir_rev_current_user',
+  BRANDING: 'mir_rev_branding',
+  THEME: 'mir_rev_theme',
   SHEET_CONFIG: 'mir_rev_sheet_config',
   TRACKING_API_CONFIG: 'mir_rev_tracking_api_config',
   IMPORT_TEMPLATES: 'mir_rev_import_templates'
@@ -614,7 +616,8 @@ export const storageService = {
         users: this.getUsers(),
         allowedDomains: cfg.allowedDomains,
         enforceDomainWhitelist: cfg.enforceDomainWhitelist
-      }
+      },
+      branding: this.getBranding()
     };
     const res = await dispatchRemoteAction(cfg, 'syncAll', payload);
     const nextCfg = { ...cfg, lastSyncedAt: new Date().toISOString(), lastSyncError: '' };
@@ -649,6 +652,7 @@ export const storageService = {
     if (Array.isArray(data.rolesUsers?.users) && data.rolesUsers.users.length > 0) {
       setStoredItem(STORAGE_KEYS.USERS, data.rolesUsers.users);
     }
+    if (data.branding) setStoredItem(STORAGE_KEYS.BRANDING, data.branding);
     const pulledDomains = Array.isArray(data.rolesUsers?.allowedDomains)
       ? normalizeAllowedDomains(data.rolesUsers.allowedDomains)
       : cfg.allowedDomains;
@@ -1664,6 +1668,44 @@ export const storageService = {
     setStoredItem(STORAGE_KEYS.DROPDOWNS, dropdowns);
     pushToSheetIfConnected('saveDropdowns', { dropdowns }).catch(() => {});
     return dropdowns;
+  },
+
+  // ---------------- Branding & Theme ----------------
+  getBranding() {
+    return getStoredItem(STORAGE_KEYS.BRANDING, {
+      companyLogo: '',
+      companyName: 'MIR Operations',
+      companySubtitle: 'Multi-Portal US Operations'
+    });
+  },
+
+  saveBranding(branding) {
+    const next = {
+      ...this.getBranding(),
+      ...(branding || {})
+    };
+    setStoredItem(STORAGE_KEYS.BRANDING, next);
+    const cfg = this.getSheetConfig();
+    if (resolveActiveRemoteMode(cfg) === 'supabase_sql') {
+      pushToSheetIfConnected('saveBranding', { branding: next }).catch(() => {});
+    }
+    return next;
+  },
+
+  getTheme() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch (_) {}
+    return 'light';
+  },
+
+  saveTheme(theme) {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME, next);
+    } catch (_) {}
+    return next;
   },
 
   // ---------------- Custom Fields ----------------

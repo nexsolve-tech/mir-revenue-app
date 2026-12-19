@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Building2, Mail, Lock, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Building2, Mail, Lock, ArrowRight, CheckCircle2, ShieldCheck, Sun, Moon } from 'lucide-react';
 import {
   normalizeAllowedDomains,
   isEmailAllowedByCompanyDomains,
   isPersonalEmailDomain
 } from '../services/googleSheetsApi';
 
-export default function LoginPage({ onLogin, users, roles, sheetConfig }) {
+export default function LoginPage({ onLogin, users, roles, sheetConfig, branding = {}, theme = 'light', onToggleTheme }) {
   const [email, setEmail] = useState('admin@mircommerce.com');
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState('');
@@ -54,12 +54,22 @@ export default function LoginPage({ onLogin, users, roles, sheetConfig }) {
       {/* Left Clean Panel */}
       <div className="hidden lg:flex w-5/12 flex-col justify-between bg-slate-900 p-12 text-white">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
-            <Building2 className="h-5 w-5" />
-          </div>
+          {branding?.companyLogo ? (
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-white p-1.5">
+              <img
+                src={branding.companyLogo}
+                alt={branding.companyName || 'Company Logo'}
+                className="h-full w-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <Building2 className="h-5 w-5" />
+            </div>
+          )}
           <div>
-            <div className="text-base font-bold tracking-tight">MIR Revenue Operations</div>
-            <div className="text-xs text-slate-400">E-Commerce & Google Sheet ERP</div>
+            <div className="text-base font-bold tracking-tight">{branding?.companyName || 'MIR Revenue Operations'}</div>
+            <div className="text-xs text-slate-400">{branding?.companySubtitle || 'E-Commerce & Cloud SQL ERP'}</div>
           </div>
         </div>
 
@@ -97,8 +107,27 @@ export default function LoginPage({ onLogin, users, roles, sheetConfig }) {
       </div>
 
       {/* Right Sign-In Form */}
-      <div className="flex w-full lg:w-7/12 flex-col justify-center px-6 py-12 sm:px-16">
+      <div className="relative flex w-full lg:w-7/12 flex-col justify-center px-6 py-12 sm:px-16">
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="absolute right-6 top-6 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+          >
+            {theme === 'dark' ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-indigo-600" />}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        )}
         <div className="mx-auto w-full max-w-md bg-white rounded-2xl border border-slate-200 p-8 shadow-xs">
+          {branding?.companyLogo && (
+            <div className="mb-4 flex items-center gap-2.5 lg:hidden">
+              <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-1">
+                <img src={branding.companyLogo} alt="Company Logo" className="h-full w-full object-contain" />
+              </div>
+              <span className="text-sm font-bold text-slate-900">{branding.companyName || 'MIR Operations'}</span>
+            </div>
+          )}
           <div className="mb-6">
             <h2 className="text-xl font-bold text-slate-900">Sign in to workspace</h2>
             <p className="mt-1 text-xs text-slate-500">
