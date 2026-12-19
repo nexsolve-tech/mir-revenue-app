@@ -10,11 +10,13 @@ import {
   Truck,
   RotateCcw,
   Warehouse,
-  AlertTriangle
+  AlertTriangle,
+  Database
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import { APP_MODULES } from '../data/initialData';
 import { evaluateOrderVariations } from '../utils/skuComparison';
-import { isSheetSyncReady } from '../services/storage';
+import { isSheetSyncReady, resolveActiveRemoteMode } from '../services/storage';
 
 export default function DashboardView({
   skus,
@@ -26,6 +28,7 @@ export default function DashboardView({
 }) {
   const isAdmin = currentUser?.role === 'admin';
   const sheetReady = isSheetSyncReady(sheetConfig);
+  const isCloudSql = resolveActiveRemoteMode(sheetConfig) === 'supabase_sql' && Boolean(sheetConfig?.supabaseConnected);
 
   const summary = useMemo(() => {
     const discountedOrders = orders
@@ -128,88 +131,59 @@ export default function DashboardView({
   return (
     <div className="space-y-6">
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <button
-          type="button"
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+        <KpiCard
+          label="SKU Master Listings"
+          value={summary.totalSkus.toLocaleString('en-US')}
+          subtitle={`${summary.actualSkus.toLocaleString('en-US')} Actual • ${summary.sampleSkus.toLocaleString('en-US')} Sample`}
+          icon={Boxes}
+          tone="indigo"
           onClick={() => onNavigate('sku_master')}
-          className="rounded-xl border border-slate-200 bg-white p-5 text-left hover:border-indigo-300 transition-colors"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">SKU Master Listings</span>
-            <Boxes className="h-4 w-4 text-indigo-600" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">{summary.totalSkus}</div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            {summary.actualSkus} Actual • {summary.sampleSkus} Sample
-          </div>
-        </button>
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Booked POs (Step 1)"
+          value={summary.totalOrders.toLocaleString('en-US')}
+          subtitle={`${summary.totalOrderedQty.toLocaleString('en-US')} total units • ${summary.activePortals} portals`}
+          icon={ClipboardList}
+          tone="indigo"
           onClick={() => onNavigate('order_booking')}
-          className="rounded-xl border border-slate-200 bg-white p-5 text-left hover:border-indigo-300 transition-colors"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Booked POs (Step 1)</span>
-            <ClipboardList className="h-4 w-4 text-indigo-600" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">{summary.totalOrders}</div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            {summary.totalOrderedQty} total units • {summary.activePortals} portals
-          </div>
-        </button>
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Discounted POs (>0%)"
+          value={summary.discountedCount.toLocaleString('en-US')}
+          subtitle="PO Price below Master Unit Price"
+          icon={Percent}
+          tone="amber"
           onClick={() => onNavigate('order_booking')}
-          className="rounded-xl border border-slate-200 bg-white p-5 text-left hover:border-amber-300 transition-colors"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Discounted POs (&gt;0%)</span>
-            <Percent className="h-4 w-4 text-amber-600" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-amber-600">{summary.discountedCount}</div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            PO Price below Master Unit Price
-          </div>
-        </button>
+        />
 
         {isAdmin ? (
-          <button
-            type="button"
-            onClick={() => onNavigate('field_manager')}
-            className="rounded-xl border border-slate-200 bg-white p-5 text-left hover:border-emerald-300 transition-colors"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Google Sheet Sync</span>
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-            </div>
-            <div className={`mt-2 text-base font-bold ${sheetReady ? 'text-emerald-700' : 'text-amber-700'}`}>
-              {sheetReady ? 'Connected' : 'Setup Pending'}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400 truncate">
-              {sheetConfig?.lastSyncedAt
+          <KpiCard
+            label={isCloudSql ? 'Cloud SQL Database' : 'Google Sheet Sync'}
+            value={sheetReady ? 'Connected' : 'Setup Pending'}
+            valueClassName="!text-lg"
+            subtitle={
+              sheetConfig?.lastSyncedAt
                 ? `Synced ${new Date(sheetConfig.lastSyncedAt).toLocaleDateString()}`
-                : sheetConfig?.syncMode === 'apps_script'
-                ? 'Click to configure Web App URL'
-                : 'Service Account / Sheet setup'}
-            </div>
-          </button>
+                : isCloudSql
+                ? 'Supabase PostgreSQL active'
+                : 'Cloud / Sheet setup'
+            }
+            icon={isCloudSql ? Database : FileSpreadsheet}
+            tone={sheetReady ? 'emerald' : 'amber'}
+            onClick={() => onNavigate('field_manager')}
+          />
         ) : (
-          <button
-            type="button"
+          <KpiCard
+            label="Fulfillment Closed (Step 2)"
+            value={summary.closedCount.toLocaleString('en-US')}
+            subtitle={`${summary.pendingCloseCount.toLocaleString('en-US')} awaiting close date`}
+            icon={PackageCheck}
+            tone="emerald"
             onClick={() => onNavigate('order_fulfillment')}
-            className="rounded-xl border border-slate-200 bg-white p-5 text-left hover:border-emerald-300 transition-colors"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Fulfillment Closed (Step 2)</span>
-              <PackageCheck className="h-4 w-4 text-emerald-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-emerald-600">{summary.closedCount}</div>
-            <div className="mt-1 text-[11px] text-slate-400">
-              {summary.pendingCloseCount} awaiting close date
-            </div>
-          </button>
+          />
         )}
       </div>
 

@@ -5,11 +5,12 @@ import {
   Edit3,
   AlertTriangle,
   CheckCircle2,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  RotateCcw
+  RotateCcw,
+  DollarSign,
+  Scale,
+  Receipt
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -35,19 +36,20 @@ function indexToMmmYy(idx) {
 }
 
 function buildMoMDelta(currentVal, prevVal, prevMonthLabel, currMonthLabel, invertGood = true) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
   if (!prevMonthLabel || !currMonthLabel) {
     return { text: 'Current view total', tone: 'neutral', dir: 'flat' };
   }
   if (prevVal === 0) {
-    return { text: `${currMonthLabel}: ${currentVal} • No ${prevMonthLabel} data`, tone: 'neutral', dir: 'flat' };
+    return { text: `${currMonthLabel}: ${fmt(currentVal)} (no ${prevMonthLabel})`, tone: 'neutral', dir: 'flat' };
   }
   const pct = Math.round(((currentVal - prevVal) / prevVal) * 100);
   if (pct === 0) {
-    return { text: `${currMonthLabel}: ${currentVal} = ${prevMonthLabel}`, tone: 'neutral', dir: 'flat' };
+    return { text: `${currMonthLabel}: ${fmt(currentVal)} = ${prevMonthLabel}`, tone: 'neutral', dir: 'flat' };
   }
   const isHigher = pct > 0;
   const absPct = Math.abs(pct);
-  const text = `${currMonthLabel}: ${currentVal} vs ${prevMonthLabel}: ${prevVal} (${isHigher ? '+' : '-'}${absPct}%)`;
+  const text = `${isHigher ? '+' : '-'}${absPct}% vs ${prevMonthLabel} (${fmt(prevVal)})`;
   const isPositive = invertGood ? !isHigher : isHigher;
   return {
     text,
@@ -256,55 +258,51 @@ export default function PenaltyCalculationView({
     setCloseDateTo('');
   };
 
-  const renderDeltaBadge = (delta) => {
-    if (!delta) return null;
-    const toneCls =
-      delta.tone === 'positive'
-        ? 'text-emerald-700 bg-emerald-50'
-        : delta.tone === 'negative'
-        ? 'text-rose-700 bg-rose-50'
-        : 'text-slate-500 bg-slate-100';
-    const Icon = delta.dir === 'up' ? TrendingUp : delta.dir === 'down' ? TrendingDown : Minus;
-
-    return (
-      <div className={`mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${toneCls}`}>
-        <Icon className="h-3 w-3 shrink-0" />
-        <span className="truncate">{delta.text}</span>
-      </div>
-    );
+  const formatUsd = (n) => {
+    const val = Number(n || 0);
+    const absStr = Math.abs(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return val < 0 ? `-$${absStr}` : `$${absStr}`;
   };
 
   return (
     <div className="space-y-5">
       {/* Dynamic Responsive KPI Cards with MoM (+/-) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Penalized Orders</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.count}</div>
-          {renderDeltaBadge(stats.deltas.count)}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Calculated Penalty</div>
-          <div className="mt-1 text-2xl font-bold text-rose-600">{stats.calcTotal}</div>
-          {renderDeltaBadge(stats.deltas.calcTotal)}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Platform Charged</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.platformTotal}</div>
-          {renderDeltaBadge(stats.deltas.platformTotal)}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Penalty Variance</div>
-          <div className={`mt-1 text-2xl font-bold ${stats.varianceTotal > 0 ? 'text-rose-600' : stats.varianceTotal < 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {stats.varianceTotal > 0 ? `+${stats.varianceTotal}` : stats.varianceTotal}
-          </div>
-          {renderDeltaBadge(stats.deltas.varianceTotal)}
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Affected Order Value</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.orderValueTotal}</div>
-          {renderDeltaBadge(stats.deltas.orderValueTotal)}
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-stretch">
+        <KpiCard
+          label="Penalized Orders"
+          value={stats.count.toLocaleString('en-US')}
+          icon={Receipt}
+          tone="slate"
+          delta={stats.deltas.count}
+        />
+        <KpiCard
+          label="Calculated Penalty"
+          value={formatUsd(stats.calcTotal)}
+          icon={AlertTriangle}
+          tone="rose"
+          delta={stats.deltas.calcTotal}
+        />
+        <KpiCard
+          label="Platform Charged"
+          value={formatUsd(stats.platformTotal)}
+          icon={DollarSign}
+          tone="indigo"
+          delta={stats.deltas.platformTotal}
+        />
+        <KpiCard
+          label="Penalty Variance"
+          value={stats.varianceTotal > 0 ? `+${formatUsd(stats.varianceTotal)}` : formatUsd(stats.varianceTotal)}
+          icon={Scale}
+          tone={stats.varianceTotal > 0 ? 'rose' : stats.varianceTotal < 0 ? 'amber' : 'emerald'}
+          delta={stats.deltas.varianceTotal}
+        />
+        <KpiCard
+          label="Affected Order Value"
+          value={formatUsd(stats.orderValueTotal)}
+          icon={CheckCircle2}
+          tone="slate"
+          delta={stats.deltas.orderValueTotal}
+        />
       </div>
 
       {/* Actions & Full 8-Filter Toolbar */}

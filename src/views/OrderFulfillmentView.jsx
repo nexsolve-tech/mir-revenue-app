@@ -8,8 +8,11 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronRight,
-  SlidersHorizontal
+  SlidersHorizontal,
+  ClipboardList,
+  Hourglass
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -161,109 +164,90 @@ export default function OrderFulfillmentView({
   return (
     <div className="space-y-5">
       {/* Dynamic Responsive 6-Card KPI Strip (all buckets sum strictly to Total POs) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <button
-          type="button"
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 items-stretch">
+        <KpiCard
+          label="Total Booked POs"
+          value={stats.total.toLocaleString('en-US')}
+          subtitle={statusFilter.length > 0 ? `Showing ${stats.showingCount} • Reset` : 'All fulfillment queue'}
+          icon={ClipboardList}
+          tone="slate"
+          active={statusFilter.length === 0}
           onClick={() => setStatusFilter([])}
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            statusFilter.length === 0
-              ? 'border-slate-300 bg-white ring-1 ring-slate-200'
-              : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500">Total Booked POs</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">
-            {statusFilter.length > 0 ? `Showing ${stats.showingCount} filtered • Show all` : 'Click any status card to filter'}
-          </div>
-        </button>
+        />
 
-        <div
-          className={`rounded-xl border px-4 py-3.5 transition-colors ${
-            statusFilter.includes('Pending Fulfillment') || statusFilter.includes('Missing SO# / WH')
-              ? 'border-sky-400 bg-sky-50/60'
-              : 'border-slate-200 bg-white hover:border-sky-200'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => toggleStatusCard('Pending Fulfillment')}
-            className="w-full text-left"
-          >
-            <div className="text-[11px] font-medium text-slate-500">Pending Close Date</div>
-            <div className="mt-1 text-2xl font-bold text-sky-700">{stats.pendingClose}</div>
-          </button>
-          {stats.missingSoOrWh > 0 ? (
-            <button
-              type="button"
-              onClick={() => toggleStatusCard('Missing SO# / WH')}
-              className="mt-0.5 text-[10px] font-semibold text-amber-700 hover:underline text-left"
-              title="Click to view POs missing Fishbowl SO# or WH"
-            >
-              {stats.missingSoOrWh} missing SO# / WH
-            </button>
-          ) : (
-            <div className="mt-0.5 text-[10px] text-slate-400">All have Close Date &amp; SO#</div>
-          )}
-        </div>
+        <KpiCard
+          label="Pending Close Date"
+          value={stats.pendingClose.toLocaleString('en-US')}
+          icon={Hourglass}
+          tone="sky"
+          active={statusFilter.includes('Pending Fulfillment') || statusFilter.includes('Missing SO# / WH')}
+          onClick={() => toggleStatusCard('Pending Fulfillment')}
+          subtitleAction={
+            stats.missingSoOrWh > 0 ? (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleStatusCard('Missing SO# / WH');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleStatusCard('Missing SO# / WH');
+                  }
+                }}
+                className="mt-1.5 inline-block text-[11px] font-semibold text-amber-700 hover:underline cursor-pointer"
+                title="Click to view POs missing Fishbowl SO# or WH"
+              >
+                {stats.missingSoOrWh} missing SO# / WH
+              </span>
+            ) : (
+              <div className="mt-1.5 text-[11px] text-slate-400">All have Close Date &amp; SO#</div>
+            )
+          }
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Backlog POs"
+          value={stats.backlogCount.toLocaleString('en-US')}
+          subtitle="Marked on Backlog"
+          icon={Clock}
+          tone="amber"
+          active={statusFilter.includes('Backlog')}
           onClick={() => toggleStatusCard('Backlog')}
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            statusFilter.includes('Backlog')
-              ? 'border-amber-400 bg-amber-50/70'
-              : 'border-slate-200 bg-white hover:border-amber-200'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500">Backlog POs</div>
-          <div className="mt-1 text-2xl font-bold text-amber-600">{stats.backlogCount}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Marked on Backlog</div>
-        </button>
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Closed On Time"
+          value={stats.closedOnTime.toLocaleString('en-US')}
+          subtitle="Close Date ≤ Due Date"
+          icon={CheckCircle2}
+          tone="emerald"
+          active={statusFilter.includes('Closed On Time')}
           onClick={() => toggleStatusCard('Closed On Time')}
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            statusFilter.includes('Closed On Time')
-              ? 'border-emerald-400 bg-emerald-50/70'
-              : 'border-slate-200 bg-white hover:border-emerald-200'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500">Closed On Time</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-600">{stats.closedOnTime}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Close Date ≤ Due Date</div>
-        </button>
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Late (No Penalty)"
+          value={stats.lateExempt.toLocaleString('en-US')}
+          subtitle="Late close • $0 penalty"
+          icon={Clock}
+          tone="slate"
+          active={statusFilter.includes('Late (Penalty Exempt)')}
           onClick={() => toggleStatusCard('Late (Penalty Exempt)')}
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            statusFilter.includes('Late (Penalty Exempt)')
-              ? 'border-slate-400 bg-slate-100/80'
-              : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500">Late (No Penalty)</div>
-          <div className="mt-1 text-2xl font-bold text-slate-700">{stats.lateExempt}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Late close • $0 penalty</div>
-        </button>
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Late Penalties"
+          value={stats.penaltyCount.toLocaleString('en-US')}
+          subtitle={`Total: $${stats.totalPenaltyAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={AlertTriangle}
+          tone="rose"
+          active={statusFilter.includes('Late (Penalty Applied)')}
           onClick={() => toggleStatusCard('Late (Penalty Applied)')}
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            statusFilter.includes('Late (Penalty Applied)')
-              ? 'border-rose-400 bg-rose-50/70'
-              : 'border-slate-200 bg-white hover:border-rose-200'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500">Late Penalties</div>
-          <div className="mt-1 text-2xl font-bold text-rose-600">{stats.penaltyCount}</div>
-          <div className="mt-0.5 text-[10px] text-rose-600 font-semibold">
-            Total: ${stats.totalPenaltyAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-        </button>
+        />
       </div>
 
       {/* Controls & Multi-Select Filters */}

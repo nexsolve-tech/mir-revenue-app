@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Search
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -102,59 +103,41 @@ export default function PhysicalReturnsView({
   return (
     <div className="space-y-4">
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Awaiting WH Verification
-            </span>
-            <Clock className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-700">{stats.pendingUnits}</span>
-            <span className="text-xs text-slate-500">units ({stats.pendingCount} returns)</span>
-          </div>
-          <p className="text-[11px] text-slate-400">Hold claims until WH confirms receipt</p>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+        <KpiCard
+          label="Awaiting WH Verification"
+          value={stats.pendingUnits.toLocaleString('en-US')}
+          inlineHint={`units (${stats.pendingCount} returns)`}
+          subtitle="Hold claims until WH confirms receipt"
+          icon={Clock}
+          tone="amber"
+        />
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Verified Good Qty (Restocked)
-            </span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-bold text-emerald-700">{stats.totalGood}</div>
-          <p className="text-[11px] text-slate-500">Sellable units — no claim required when 100% Good</p>
-        </div>
+        <KpiCard
+          label="Verified Good Qty (Restocked)"
+          value={stats.totalGood.toLocaleString('en-US')}
+          subtitle="Sellable units — 100% Good needs no claim"
+          icon={CheckCircle2}
+          tone="emerald"
+        />
 
-        <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
-              Bad / Damaged Qty
-            </span>
-            <AlertTriangle className="h-4 w-4 text-rose-600" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-rose-700">{stats.totalBad}</span>
-            <span className="text-xs font-semibold text-rose-600">+ {stats.totalShort} short/missing</span>
-          </div>
-          <p className="text-[11px] text-rose-700">Routed automatically to Claim cycle</p>
-        </div>
+        <KpiCard
+          label="Bad / Damaged Qty"
+          value={stats.totalBad.toLocaleString('en-US')}
+          inlineHint={`+ ${stats.totalShort} short/missing`}
+          subtitle="Routed automatically to Claim cycle"
+          icon={AlertTriangle}
+          tone="rose"
+        />
 
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">
-              Claim-Eligible Returns
-            </span>
-            <ShieldCheck className="h-4 w-4 text-indigo-600" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-indigo-900">{stats.claimEligibleCount}</span>
-            <span className="text-xs text-slate-500">({stats.cancelledCount} cancelled skipped)</span>
-          </div>
-          <p className="text-[11px] text-indigo-700">Bad Qty, Short Receipt, or Regular Merch.</p>
-        </div>
+        <KpiCard
+          label="Claim-Eligible Returns"
+          value={stats.claimEligibleCount.toLocaleString('en-US')}
+          inlineHint={`(${stats.cancelledCount} cancelled skipped)`}
+          subtitle="Bad Qty, Short Receipt, or Regular Merch."
+          icon={ShieldCheck}
+          tone="indigo"
+        />
       </div>
 
       {/* Action Toolbar, Sub-tabs & Filters */}

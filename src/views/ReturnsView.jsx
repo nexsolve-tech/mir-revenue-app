@@ -13,11 +13,10 @@ import {
   ChevronDown,
   ChevronRight,
   RefreshCw,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Search
+  Search,
+  DollarSign
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -263,83 +262,45 @@ export default function ReturnsView({
     [returns]
   );
 
-  const renderDeltaBadge = (delta) => {
-    const toneCls =
-      delta.tone === 'positive'
-        ? 'text-emerald-700 bg-emerald-50'
-        : delta.tone === 'negative'
-        ? 'text-rose-700 bg-rose-50'
-        : 'text-slate-500 bg-slate-100';
-    return (
-      <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${toneCls}`}>
-        {delta.dir === 'up' && <TrendingUp className="h-3 w-3" />}
-        {delta.dir === 'down' && <TrendingDown className="h-3 w-3" />}
-        {delta.dir === 'flat' && <Minus className="h-3 w-3" />}
-        <span>{delta.text}</span>
-      </span>
-    );
-  };
-
   return (
     <div className="space-y-4">
       {/* KPI Cards with MoM Comparison */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Returns & Cancellations
-            </span>
-            <RotateCcw className="h-4 w-4 text-indigo-500" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900">{kpiStats.totalUnits}</span>
-            <span className="text-xs font-medium text-slate-500">units ({kpiStats.totalEntries} lines)</span>
-          </div>
-          <div>{renderDeltaBadge(kpiStats.deltaUnits)}</div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+        <KpiCard
+          label="Returns & Cancellations"
+          value={kpiStats.totalUnits.toLocaleString('en-US')}
+          inlineHint={`units (${kpiStats.totalEntries} lines)`}
+          icon={RotateCcw}
+          tone="indigo"
+          delta={kpiStats.deltaUnits}
+        />
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Cancelled Orders
-            </span>
-            <AlertTriangle className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-700">{kpiStats.cancelledUnits}</span>
-            <span className="text-xs font-medium text-slate-500">units ({kpiStats.cancelledEntries} lines)</span>
-          </div>
-          <div>{renderDeltaBadge(kpiStats.deltaCancelled)}</div>
-        </div>
+        <KpiCard
+          label="Cancelled Orders"
+          value={kpiStats.cancelledUnits.toLocaleString('en-US')}
+          inlineHint={`units (${kpiStats.cancelledEntries} lines)`}
+          icon={AlertTriangle}
+          tone="amber"
+          delta={kpiStats.deltaCancelled}
+        />
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Extended Return Cost
-            </span>
-            <span className="text-xs font-bold text-rose-600">$</span>
-          </div>
-          <div className="text-2xl font-bold text-rose-700">
-            ${kpiStats.totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-          <div>{renderDeltaBadge(kpiStats.deltaCost)}</div>
-        </div>
+        <KpiCard
+          label="Extended Return Cost"
+          value={`$${kpiStats.totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          icon={DollarSign}
+          tone="rose"
+          delta={kpiStats.deltaCost}
+        />
 
-        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
-              Regular Merch. & Over-Return
-            </span>
-            <FileWarning className="h-4 w-4 text-amber-600" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-900">{kpiStats.regMerchCount}</span>
-            <span className="text-xs font-semibold text-amber-700">
-              Unmatched (${kpiStats.regMerchCost.toFixed(2)}) • {kpiStats.overReturnCount} Over-Ret
-            </span>
-          </div>
-          <div>{renderDeltaBadge(kpiStats.deltaRegMerch)}</div>
-        </div>
+        <KpiCard
+          label="Regular Merch. & Over-Return"
+          value={kpiStats.regMerchCount.toLocaleString('en-US')}
+          inlineHint={`Unmatched ($${kpiStats.regMerchCost.toFixed(2)})`}
+          subtitle={`${kpiStats.overReturnCount} Over-Return entries`}
+          icon={FileWarning}
+          tone="amber"
+          delta={kpiStats.deltaRegMerch}
+        />
       </div>
 
       {/* Toolbar (No Duplicate Title Header), Sub-Tabs & Filters */}

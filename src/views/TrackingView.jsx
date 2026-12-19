@@ -10,12 +10,13 @@ import {
   ChevronRight,
   ExternalLink,
   Settings2,
-  TrendingUp,
-  TrendingDown,
-  Minus,
   Layers,
-  KeyRound
+  KeyRound,
+  Package,
+  Clock,
+  Truck
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -46,12 +47,13 @@ function indexToMmmYy(idx) {
 }
 
 function buildMoMDelta(currentVal, prevVal, prevMonthLabel, currMonthLabel, invertGood = false) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   if (!prevMonthLabel || !currMonthLabel) return { text: 'Current view total', tone: 'neutral', dir: 'flat' };
-  if (prevVal === 0) return { text: `${currMonthLabel}: ${currentVal} • No ${prevMonthLabel} data`, tone: 'neutral', dir: 'flat' };
+  if (prevVal === 0) return { text: `${currMonthLabel}: ${fmt(currentVal)} (no ${prevMonthLabel})`, tone: 'neutral', dir: 'flat' };
   const pct = Math.round(((currentVal - prevVal) / prevVal) * 100);
-  if (pct === 0) return { text: `${currMonthLabel}: ${currentVal} = ${prevMonthLabel}`, tone: 'neutral', dir: 'flat' };
+  if (pct === 0) return { text: `${currMonthLabel}: ${fmt(currentVal)} = ${prevMonthLabel}`, tone: 'neutral', dir: 'flat' };
   const isHigher = pct > 0;
-  const text = `${currMonthLabel}: ${currentVal} vs ${prevMonthLabel}: ${prevVal} (${isHigher ? '+' : '-'}${Math.abs(pct)}%)`;
+  const text = `${isHigher ? '+' : '-'}${Math.abs(pct)}% vs ${prevMonthLabel} (${fmt(prevVal)})`;
   const isPositive = invertGood ? !isHigher : isHigher;
   return { text, tone: isPositive ? 'positive' : 'negative', dir: isHigher ? 'up' : 'down' };
 }
@@ -320,83 +322,69 @@ export default function TrackingView({
     return 'bg-slate-100 text-slate-600 border-slate-200';
   };
 
-  const renderDeltaBadge = (delta) => {
-    if (!delta) return null;
-    const toneCls =
-      delta.tone === 'positive'
-        ? 'text-emerald-700 bg-emerald-50'
-        : delta.tone === 'negative'
-        ? 'text-rose-700 bg-rose-50'
-        : 'text-slate-500 bg-slate-100';
-    const Icon = delta.dir === 'up' ? TrendingUp : delta.dir === 'down' ? TrendingDown : Minus;
-    return (
-      <div className={`mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${toneCls}`}>
-        <Icon className="h-3 w-3 shrink-0" />
-        <span className="truncate">{delta.text}</span>
-      </div>
-    );
-  };
-
   const isDelayQuickActive = statusFilter.includes('Delayed (DOD < Today)');
   const isPendingQuickActive = statusFilter.includes('Pending Tracking');
 
   return (
     <div className="space-y-5">
       {/* Dynamic Responsive KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Filtered POs</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.totalPOs}</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">{stats.totalTrackingIds} Total Tracking IDs</div>
-          {renderDeltaBadge(stats.deltas.totalPOs)}
-        </div>
-        <button
-          type="button"
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-stretch">
+        <KpiCard
+          label="Filtered POs"
+          value={stats.totalPOs.toLocaleString('en-US')}
+          subtitle={`${stats.totalTrackingIds.toLocaleString('en-US')} Total Tracking IDs`}
+          icon={Package}
+          tone="indigo"
+          delta={stats.deltas.totalPOs}
+        />
+
+        <KpiCard
+          label="Pending Tracking"
+          value={stats.pendingTracking.toLocaleString('en-US')}
+          subtitle="No tracking # uploaded"
+          icon={Clock}
+          tone="slate"
+          active={isPendingQuickActive}
           onClick={() =>
             setStatusFilter(prev =>
               prev.includes('Pending Tracking') ? [] : ['Pending Tracking']
             )
           }
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            isPendingQuickActive ? 'border-slate-400 bg-slate-100' : 'border-slate-200 bg-white hover:border-slate-300'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500">Pending Tracking</div>
-          <div className="mt-1 text-2xl font-bold text-slate-700">{stats.pendingTracking}</div>
-          <div className="text-[10px] text-slate-400 mt-0.5">No tracking # uploaded</div>
-          {renderDeltaBadge(stats.deltas.pendingTracking)}
-        </button>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">In Transit / Active POs</div>
-          <div className="mt-1 text-2xl font-bold text-amber-600">{stats.inTransit}</div>
-          <div className="text-[10px] text-indigo-600 font-medium mt-0.5">{stats.activeTrackingIds} Active Tracking IDs</div>
-          {renderDeltaBadge(stats.deltas.inTransit)}
-        </div>
-        <button
-          type="button"
+          delta={stats.deltas.pendingTracking}
+        />
+
+        <KpiCard
+          label="In Transit / Active POs"
+          value={stats.inTransit.toLocaleString('en-US')}
+          subtitle={`${stats.activeTrackingIds.toLocaleString('en-US')} Active Tracking IDs`}
+          icon={Truck}
+          tone="amber"
+          delta={stats.deltas.inTransit}
+        />
+
+        <KpiCard
+          label="Delayed (DOD < Today)"
+          value={stats.delayed.toLocaleString('en-US')}
+          subtitle="Expected DOD passed"
+          icon={AlertTriangle}
+          tone="rose"
+          active={isDelayQuickActive}
           onClick={() =>
             setStatusFilter(prev =>
               prev.includes('Delayed (DOD < Today)') ? [] : ['Delayed (DOD < Today)']
             )
           }
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            isDelayQuickActive ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-white hover:border-rose-200'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
-            <AlertTriangle className="h-3 w-3 text-rose-600" />
-            <span>Delayed (DOD &lt; Today)</span>
-          </div>
-          <div className="mt-1 text-2xl font-bold text-rose-600">{stats.delayed}</div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Expected DOD passed</div>
-          {renderDeltaBadge(stats.deltas.delayed)}
-        </button>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Delivered POs</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-600">{stats.delivered}</div>
-          <div className="text-[10px] text-slate-400 mt-0.5">All packages delivered</div>
-          {renderDeltaBadge(stats.deltas.delivered)}
-        </div>
+          delta={stats.deltas.delayed}
+        />
+
+        <KpiCard
+          label="Delivered POs"
+          value={stats.delivered.toLocaleString('en-US')}
+          subtitle="All packages delivered"
+          icon={CheckCircle2}
+          tone="emerald"
+          delta={stats.deltas.delivered}
+        />
       </div>
 
       {/* Controls & Multi-Select Filters */}

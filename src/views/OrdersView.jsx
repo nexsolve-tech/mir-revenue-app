@@ -11,10 +11,11 @@ import {
   ChevronRight,
   Lock,
   Layers,
-  TrendingUp,
-  TrendingDown,
-  Minus
+  ClipboardList,
+  Package,
+  Percent
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -41,19 +42,20 @@ function indexToMmmYy(idx) {
 }
 
 function buildMoMDelta(currentVal, prevVal, prevMonthLabel, currMonthLabel, invertGood = false) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   if (!prevMonthLabel || !currMonthLabel) {
     return { text: 'Current view total', tone: 'neutral', dir: 'flat' };
   }
   if (prevVal === 0) {
-    return { text: `${currMonthLabel}: ${currentVal} • No ${prevMonthLabel} data`, tone: 'neutral', dir: 'flat' };
+    return { text: `${currMonthLabel}: ${fmt(currentVal)} (no ${prevMonthLabel})`, tone: 'neutral', dir: 'flat' };
   }
   const pct = Math.round(((currentVal - prevVal) / prevVal) * 100);
   if (pct === 0) {
-    return { text: `${currMonthLabel}: ${currentVal} = ${prevMonthLabel}`, tone: 'neutral', dir: 'flat' };
+    return { text: `${currMonthLabel}: ${fmt(currentVal)} = ${prevMonthLabel}`, tone: 'neutral', dir: 'flat' };
   }
   const isHigher = pct > 0;
   const absPct = Math.abs(pct);
-  const text = `${currMonthLabel}: ${currentVal} vs ${prevMonthLabel}: ${prevVal} (${isHigher ? '+' : '-'}${absPct}%)`;
+  const text = `${isHigher ? '+' : '-'}${absPct}% vs ${prevMonthLabel} (${fmt(prevVal)})`;
   const isPositive = invertGood ? !isHigher : isHigher;
   return {
     text,
@@ -255,25 +257,6 @@ export default function OrdersView({
     setExpandedPOs(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const renderDeltaBadge = (delta) => {
-    if (!delta) return null;
-    const toneCls =
-      delta.tone === 'positive'
-        ? 'text-emerald-700 bg-emerald-50'
-        : delta.tone === 'negative'
-        ? 'text-rose-700 bg-rose-50'
-        : 'text-slate-500 bg-slate-100';
-
-    const Icon = delta.dir === 'up' ? TrendingUp : delta.dir === 'down' ? TrendingDown : Minus;
-
-    return (
-      <div className={`mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${toneCls}`}>
-        <Icon className="h-3 w-3 shrink-0" />
-        <span className="truncate">{delta.text}</span>
-      </div>
-    );
-  };
-
   const isFlagFilterActive = verificationFilter.includes('Has Discount (>0%)');
 
   const renderDiscountCell = (discount, masterCost, orderPrice) => {
@@ -324,53 +307,54 @@ export default function OrdersView({
   return (
     <div className="space-y-5">
       {/* Dynamic Responsive KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Total POs Booked</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.totalPOs}</div>
-          {renderDeltaBadge(stats.deltas.totalPOs)}
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-stretch">
+        <KpiCard
+          label="Total POs Booked"
+          value={stats.totalPOs.toLocaleString('en-US')}
+          icon={ClipboardList}
+          tone="slate"
+          delta={stats.deltas.totalPOs}
+        />
 
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Total Line Items</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.totalLineItems}</div>
-          {renderDeltaBadge(stats.deltas.totalLineItems)}
-        </div>
+        <KpiCard
+          label="Total Line Items"
+          value={stats.totalLineItems.toLocaleString('en-US')}
+          icon={Layers}
+          tone="indigo"
+          delta={stats.deltas.totalLineItems}
+        />
 
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Total Ordered Qty</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.totalQty}</div>
-          {renderDeltaBadge(stats.deltas.totalQty)}
-        </div>
+        <KpiCard
+          label="Total Ordered Qty"
+          value={stats.totalQty.toLocaleString('en-US')}
+          icon={Package}
+          tone="sky"
+          delta={stats.deltas.totalQty}
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          label="Discounted POs (>0%)"
+          value={stats.flaggedCount.toLocaleString('en-US')}
+          subtitle={isFlagFilterActive ? 'Filter active — click to clear' : 'Click card to filter'}
+          icon={Percent}
+          tone="amber"
+          active={isFlagFilterActive}
           onClick={() =>
             setVerificationFilter(prev =>
               prev.includes('Has Discount (>0%)') ? [] : ['Has Discount (>0%)']
             )
           }
-          className={`rounded-xl border px-4 py-3.5 text-left transition-colors ${
-            isFlagFilterActive
-              ? 'border-amber-400 bg-amber-50/70'
-              : 'border-slate-200 bg-white hover:border-amber-200'
-          }`}
-        >
-          <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
-            <span>Discounted POs (&gt;0%)</span>
-          </div>
-          <div className="mt-1 text-2xl font-bold text-amber-600">{stats.flaggedCount}</div>
-          {renderDeltaBadge(stats.deltas.flaggedCount)}
-        </button>
+          delta={stats.deltas.flaggedCount}
+        />
 
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
-          <div className="text-[11px] font-medium text-slate-500">Fulfillment Closed</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-600">{stats.closedCount}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">
-            {stats.totalPOs - stats.closedCount} awaiting close date
-          </div>
-          {renderDeltaBadge(stats.deltas.closedCount)}
-        </div>
+        <KpiCard
+          label="Fulfillment Closed"
+          value={stats.closedCount.toLocaleString('en-US')}
+          subtitle={`${(stats.totalPOs - stats.closedCount).toLocaleString('en-US')} awaiting close date`}
+          icon={CheckCircle2}
+          tone="emerald"
+          delta={stats.deltas.closedCount}
+        />
       </div>
 
       {/* Controls & Multi-Select Searchable Filters */}

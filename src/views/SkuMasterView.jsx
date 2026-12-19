@@ -9,8 +9,12 @@ import {
   ChevronDown,
   ChevronRight,
   FileDown,
-  Layers
+  Layers,
+  Boxes,
+  Package,
+  Palette
 } from 'lucide-react';
+import KpiCard from '../components/KpiCard';
 import SearchableSelect from '../components/SearchableSelect';
 import TableScrollContainer from '../components/TableScrollContainer';
 import { getEffectivePermissions } from '../utils/permissions';
@@ -155,32 +159,42 @@ export default function SkuMasterView({
   return (
     <div className="space-y-5">
       {/* Dynamic Responsive KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] font-medium text-slate-500">MIR Master SKUs (Level 1)</div>
-          <div className="mt-1 text-xl font-bold text-slate-900">{counts.mirCount}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Physical products & variants</div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] font-medium text-slate-500">Portal Apollo SKUs (Level 2)</div>
-          <div className="mt-1 text-xl font-bold text-indigo-700">{counts.listingCount}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Portal-specific mappings</div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] font-medium text-slate-500">Actual MIR SKUs</div>
-          <div className="mt-1 text-xl font-bold text-slate-900">{counts.actual}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Standard sellable items</div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] font-medium text-slate-500">Sample MIR SKUs</div>
-          <div className="mt-1 text-xl font-bold text-violet-600">{counts.sample}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Swatches & sample SKUs</div>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <div className="text-[11px] font-medium text-slate-500">Pallet MIR SKUs</div>
-          <div className="mt-1 text-xl font-bold text-sky-600">{counts.pallet}</div>
-          <div className="mt-0.5 text-[10px] text-slate-400">Full pallet SKUs</div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-stretch">
+        <KpiCard
+          label="MIR Master SKUs (Level 1)"
+          value={counts.mirCount.toLocaleString('en-US')}
+          subtitle="Physical products & variants"
+          icon={Boxes}
+          tone="slate"
+        />
+        <KpiCard
+          label="Portal Apollo SKUs (Level 2)"
+          value={counts.listingCount.toLocaleString('en-US')}
+          subtitle="Portal-specific mappings"
+          icon={Layers}
+          tone="indigo"
+        />
+        <KpiCard
+          label="Actual MIR SKUs"
+          value={counts.actual.toLocaleString('en-US')}
+          subtitle="Standard sellable items"
+          icon={Package}
+          tone="slate"
+        />
+        <KpiCard
+          label="Sample MIR SKUs"
+          value={counts.sample.toLocaleString('en-US')}
+          subtitle="Swatches & sample SKUs"
+          icon={Palette}
+          tone="violet"
+        />
+        <KpiCard
+          label="Pallet MIR SKUs"
+          value={counts.pallet.toLocaleString('en-US')}
+          subtitle="Full pallet SKUs"
+          icon={Layers}
+          tone="sky"
+        />
       </div>
 
       {/* Action & Multi-Select Filter Bar */}
