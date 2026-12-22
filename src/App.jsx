@@ -680,10 +680,39 @@ export default function App() {
         />
 
         <main className="flex-1 overflow-y-auto p-5 lg:p-6">
+          {typeof window !== 'undefined' && window.location?.hostname?.endsWith('github.io') && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              <span>
+                You opened the static GitHub Pages URL (<code className="font-mono">github.io</code>), which cannot run Cloud SQL <code className="font-mono">/api/db/*</code> routes. Use the live Vercel app instead:
+              </span>
+              <a
+                href="https://mir-revenue-app.vercel.app"
+                className="rounded-md bg-indigo-600 px-3 py-1 font-semibold text-white hover:bg-indigo-700"
+              >
+                Switch to Live App →
+              </a>
+            </div>
+          )}
           {isPullingSheet && (
             <div className="mb-4 flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-medium text-indigo-800">
               <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
-              <span>Fetching live records from Google Sheet (no local storage cache)...</span>
+              <span>
+                {sheetConfig?.supabaseConnected
+                  ? 'Fetching live records from Supabase Cloud SQL...'
+                  : 'Fetching live records from Cloud / Google Sheet...'}
+              </span>
+            </div>
+          )}
+          {!isPullingSheet && sheetConfig?.lastSyncError && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800">
+              <span>Cloud sync warning: {sheetConfig.lastSyncError}</span>
+              <button
+                type="button"
+                onClick={handlePullFromSheet}
+                className="rounded-md border border-rose-300 bg-white px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100"
+              >
+                Retry Pull
+              </button>
             </div>
           )}
           <WorkflowGuideBar

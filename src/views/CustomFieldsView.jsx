@@ -603,6 +603,22 @@ export default function CustomFieldsView({
           </div>
         )}
 
+        {typeof window !== 'undefined' && window.location?.hostname?.endsWith('github.io') && syncMode === 'supabase_sql' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <div>
+              <strong>Static Host Detected (GitHub Pages):</strong> Cloud SQL API routes (<code className="font-mono">/api/db/*</code>) only run on Vercel. Open the live Vercel URL to load your Supabase data.
+            </div>
+            <a
+              href="https://mir-revenue-app.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 shrink-0"
+            >
+              Open Live Vercel App →
+            </a>
+          </div>
+        )}
+
         <form onSubmit={handleSaveSheet} className="space-y-4">
           {syncMode === 'supabase_sql' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -619,11 +635,18 @@ export default function CustomFieldsView({
                 />
               </div>
               <div>
-                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 mb-1">
-                  <KeyRound className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>
-                    Supabase Service Role Key {sheetConfig?.supabaseConnected ? '(Saved on server — leave blank to keep)' : '*'}
+                <label className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-700 mb-1">
+                  <span className="flex items-center gap-1.5">
+                    <KeyRound className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>
+                      Supabase Service Role Key {sheetConfig?.supabaseConnected ? '(Leave blank to keep)' : '*'}
+                    </span>
                   </span>
+                  {sheetConfig?.supabaseConnected && (
+                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                      Saved on Server
+                    </span>
+                  )}
                 </label>
                 <input
                   type="password"
@@ -631,7 +654,7 @@ export default function CustomFieldsView({
                   onChange={(e) => setServiceRoleKey(e.target.value)}
                   placeholder={
                     sheetConfig?.supabaseConnected
-                      ? 'Connected on server — paste only to update key'
+                      ? '•••••••• Connected securely on server (paste only to rotate)'
                       : 'Paste eyJ... or sb_secret_... service_role key'
                   }
                   className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono focus:border-indigo-500 focus:bg-white focus:outline-none"

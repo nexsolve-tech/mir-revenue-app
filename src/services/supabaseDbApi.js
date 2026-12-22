@@ -52,8 +52,45 @@ export const supabaseDbApi = {
   },
 
   async getAllData() {
-    const res = await fetch('/api/db/all', { method: 'GET', cache: 'no-store' });
-    return parseJsonResponse(res, 'Failed to fetch data from Supabase Cloud SQL');
+    const fetchScopedTable = async (scope, pageLimit) => {
+      const collected = [];
+      let offset = 0;
+      while (true) {
+        const res = await fetch(
+          `/api/db/all?scope=${encodeURIComponent(scope)}&offset=${offset}&limit=${pageLimit}`,
+          { method: 'GET', cache: 'no-store' }
+        );
+        const page = await parseJsonResponse(res, `Failed to fetch ${scope} from Supabase Cloud SQL`);
+        const rows = Array.isArray(page.rows) ? page.rows : [];
+        collected.push(...rows);
+        if (!page.hasMore || rows.length === 0) break;
+        offset = page.nextOffset || offset + rows.length;
+      }
+      return collected;
+    };
+
+    const [cfgData, mirSkus, portalListings, orders, returns] = await Promise.all([
+      fetch('/api/db/all?scope=configs', { method: 'GET', cache: 'no-store' }).then((r) =>
+        parseJsonResponse(r, 'Failed to fetch configs from Supabase Cloud SQL')
+      ),
+      fetchScopedTable('mir_skus', 2000),
+      fetchScopedTable('portal_listings', 2500),
+      fetchScopedTable('orders', 600),
+      fetchScopedTable('returns', 1000)
+    ]);
+
+    return {
+      ok: true,
+      mirSkus,
+      portalListings,
+      orders,
+      returns,
+      dropdowns: cfgData.dropdowns || null,
+      portalSettings: cfgData.portalSettings || null,
+      customFields: cfgData.customFields || null,
+      rolesUsers: cfgData.rolesUsers || null,
+      branding: cfgData.branding || null
+    };
   },
 
   async postAction(payload) {

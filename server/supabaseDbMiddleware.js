@@ -596,6 +596,76 @@ export function attachSupabaseDbRoutes(middlewares) {
     if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'GET required' });
     try {
       const creds = readDbCredentials();
+      const rawUrl = String(req.url || '');
+      const qs = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
+      const params = new URLSearchParams(qs);
+      const scope = String(params.get('scope') || '').trim();
+      const offsetParam = params.get('offset');
+      const limitParam = params.get('limit');
+      const offset = offsetParam !== null ? Math.max(0, Number(offsetParam) || 0) : null;
+      const limit = limitParam !== null ? Math.max(1, Math.min(2500, Number(limitParam) || 1000)) : null;
+
+      if (scope === 'configs') {
+        const cfgRows = await fetchAllRows(creds, 'app_configs', '');
+        const cfgMap = new Map((cfgRows || []).map(c => [c.config_key, c.config_value]));
+        return sendJson(res, 200, {
+          ok: true,
+          dropdowns: cfgMap.get('dropdowns') || null,
+          portalSettings: cfgMap.get('portalSettings') || null,
+          customFields: cfgMap.get('customFields') || null,
+          rolesUsers: cfgMap.get('rolesUsers') || null,
+          branding: cfgMap.get('branding') || null
+        });
+      }
+
+      const fetchPagedOrAll = async (table, orderQuery, mapFn) => {
+        if (offset !== null && limit !== null) {
+          const allPage = [];
+          let curOffset = offset;
+          let remaining = limit;
+          let hasMore = false;
+          while (remaining > 0) {
+            const pageSize = Math.min(1000, remaining);
+            const q = orderQuery ? `?select=*&order=${orderQuery}` : '?select=*';
+            const chunk = await pgRestFetch(creds, `${table}${q}`, {
+              headers: {
+                Range: `${curOffset}-${curOffset + pageSize - 1}`,
+                'Range-Unit': 'items'
+              }
+            });
+            const arr = Array.isArray(chunk) ? chunk : [];
+            allPage.push(...arr.map(mapFn));
+            if (arr.length < pageSize) {
+              hasMore = false;
+              break;
+            }
+            curOffset += arr.length;
+            remaining -= arr.length;
+            hasMore = true;
+          }
+          return { rows: allPage, hasMore, nextOffset: offset + allPage.length };
+        }
+        const rows = await fetchAllRows(creds, table, orderQuery);
+        return { rows: rows.map(mapFn), hasMore: false, nextOffset: rows.length };
+      };
+
+      if (scope === 'mir_skus') {
+        const resPage = await fetchPagedOrAll('mir_skus', 'updated_at.desc,id.asc', dbToMirSku);
+        return sendJson(res, 200, { ok: true, ...resPage });
+      }
+      if (scope === 'portal_listings') {
+        const resPage = await fetchPagedOrAll('portal_listings', 'updated_at.desc,id.asc', dbToListing);
+        return sendJson(res, 200, { ok: true, ...resPage });
+      }
+      if (scope === 'orders') {
+        const resPage = await fetchPagedOrAll('orders', 'sr_no.desc.nullslast,created_at.desc,id.asc', dbToOrder);
+        return sendJson(res, 200, { ok: true, ...resPage });
+      }
+      if (scope === 'returns') {
+        const resPage = await fetchPagedOrAll('order_returns', 'sr_no.desc.nullslast,created_at.desc,id.asc', dbToReturn);
+        return sendJson(res, 200, { ok: true, ...resPage });
+      }
+
       const [mirRows, lstRows, ordRows, retRows, cfgRows] = await Promise.all([
         fetchAllRows(creds, 'mir_skus', 'updated_at.desc'),
         fetchAllRows(creds, 'portal_listings', 'updated_at.desc'),
